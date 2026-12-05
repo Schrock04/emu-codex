@@ -3,11 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<script>/* 터치 기기(아이패드·폰) 표시: 아이패드 사파리는 Mac으로 보이므로 maxTouchPoints로 판별 */
+(function(){var c=window.matchMedia&&matchMedia('(pointer: coarse)').matches;if(c||navigator.maxTouchPoints>1)document.documentElement.classList.add('touchdev');})();</script>
 <title>EMU CODEX // 전기동차 공식 도감</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=Noto+Sans+KR:wght@300;400;500;700&family=JetBrains+Mono:wght@300;400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/style.css?v=202612050324">
 </head>
 <body>
 
@@ -57,7 +59,7 @@
         <div id="alert" class="alert" style="display:none"></div>
         <div id="probe" class="probe" style="display:none"></div>
       </div>
-      <div id="leg2d" class="leg2d" hidden><b>색 범례</b><span><i class="f"></i>노란 칠 = 지금 동작 중인 기기</span><span><i class="pulse"></i>노란 깜박 = 지금 설명 중</span><span><i class="ln" style="border-color:#7cc8ff"></i>전기 (주회로)</span><span><i class="ln" style="border-color:#b08cff"></i>보조전원</span><span><i class="ln dot" style="border-color:#e9eef3"></i>압축공기</span><span><i class="ln" style="border-color:#5fd38d"></i>회생 전력 · 정상</span><span><i class="ln" style="border-color:#ffa64d"></i>기계 동력 · 힘</span><span><i class="ln" style="border-color:#ff4d4d"></i>고장 · 위험</span></div>
+      <div id="leg2d" class="leg2d" hidden><button class="lg-dot" title="색 범례" onclick="this.parentNode.classList.toggle('open')">⋯</button><b>색 범례</b><span><i class="f"></i>노란 칠 = 지금 동작 중인 기기</span><span><i class="pulse"></i>노란 깜박 = 지금 설명 중</span><span><i class="ln" style="border-color:#7cc8ff"></i>전기 (주회로)</span><span><i class="ln" style="border-color:#b08cff"></i>보조전원</span><span><i class="ln dot" style="border-color:#e9eef3"></i>압축공기</span><span><i class="ln" style="border-color:#5fd38d"></i>회생 전력 · 정상</span><span><i class="ln" style="border-color:#ffa64d"></i>기계 동력 · 힘</span><span><i class="ln" style="border-color:#ff4d4d"></i>고장 · 위험</span></div>
       <div class="timeline" id="timeline">
         <button class="tl-b" id="tl-prev" title="이전 단계 (←)">⏮</button>
         <button class="tl-b big" id="tl-play" title="재생/일시정지 (Space)">❚❚</button>
@@ -72,14 +74,14 @@
   </main>
 </div>
 
-<script src="js/data.js"></script>
-<script src="js/scenes.js"></script>
-<script src="js/scenes2.js"></script>
-<script src="js/scenes3.js"></script>
-<script src="js/scenes4.js"></script>
-<script src="js/scenes5.js"></script>
-<script src="js/view3d.js"></script>
-<script src="js/app.js"></script>
+<script src="js/data.js?v=202612050324"></script>
+<script src="js/scenes.js?v=202612050324"></script>
+<script src="js/scenes2.js?v=202612050324"></script>
+<script src="js/scenes3.js?v=202612050324"></script>
+<script src="js/scenes4.js?v=202612050324"></script>
+<script src="js/scenes5.js?v=202612050324"></script>
+<script src="js/view3d.js?v=202612050324"></script>
+<script src="js/app.js?v=202612050324"></script>
 <div id="small-scr" class="small-scr" style="display:none">
   <div class="ss-box">
     <div class="ss-t">EMU CODEX</div>
