@@ -80,5 +80,21 @@
 <script src="js/scenes5.js"></script>
 <script src="js/view3d.js"></script>
 <script src="js/app.js"></script>
+<div id="small-scr" class="small-scr" style="display:none">
+  <div class="ss-box">
+    <div class="ss-t">EMU CODEX</div>
+    <p class="ss-big">큰 화면으로 봐주세요!</p>
+    <p class="ss-sub">이 사이트는 태블릿이나 PC 화면에 맞춰 만들었어요.<br>작은 화면에서는 그림과 글자가 잘 안 보일 수 있어요.</p>
+    <button id="ss-go">그래도 볼게요</button>
+  </div>
+</div>
+<script>
+(function () {
+  var el = document.getElementById('small-scr');
+  var small = Math.min(screen.width, screen.height) < 600 || window.innerWidth < 600;
+  if (small) el.style.display = 'flex';
+  document.getElementById('ss-go').onclick = function () { el.style.display = 'none'; };
+})();
+</script>
 </body>
 </html>

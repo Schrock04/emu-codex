@@ -537,3 +537,17 @@ tspan.yel{fill:var(--yel)}
 g.faded{opacity:.22}
 .drv-card.on{stroke:#ffcf5a;stroke-width:2;fill:rgba(255,207,90,.06)}
 .v3-sim button.on{color:#000;background:#ffcf5a}
+/* 3D 터치 조작 (아이패드·폰) */
+.v3-zoom{display:none;position:absolute;left:12px;top:50%;transform:translateY(-50%);flex-direction:column;gap:6px;z-index:3}
+.v3d.touch .v3-zoom{display:flex}
+.v3-zoom button{min-width:46px;height:46px;padding:0 8px;background:rgba(10,12,14,.85);border:1px solid var(--line,#333);color:var(--fg,#e9eef3);font-size:18px;border-radius:6px;touch-action:manipulation}
+.v3-zoom button[data-z="pan"]{font-size:12px}
+.v3-zoom button.on{border-color:#ffcf5a;color:#ffcf5a}
+.v3d.touch .v3-help{max-width:60%;text-align:right}
+/* 작은 화면(폰) 안내 */
+.small-scr{position:fixed;inset:0;z-index:1000;background:rgba(0,0,0,.96);align-items:center;justify-content:center;padding:24px}
+.ss-box{max-width:340px;width:100%;border:1px solid var(--line2,#333);padding:28px 22px;text-align:center;background:#000}
+.ss-t{letter-spacing:.35em;font-size:13px;color:var(--soft,#9aa3ab);margin-bottom:18px}
+.ss-big{font-size:22px;color:#ffcf5a;margin:0 0 12px;font-weight:600}
+.ss-sub{word-break:keep-all;font-size:13.5px;line-height:1.6;color:var(--soft,#9aa3ab);margin:0 0 22px}
+#ss-go{background:none;border:1px solid var(--line2,#444);color:var(--ink,#e9eef3);padding:10px 18px;font-size:14px}

@@ -1075,6 +1075,7 @@ function mount(stage, cb) {
     <button class="v3-x" title="3D 닫기">✕ 닫기</button>
   </div>
   <div class="v3-help">드래그: 회전 · 오른쪽 드래그/Shift: 이동 · 휠: 확대 · 더블클릭: 처음 시점 · 기기 클릭: 설명</div>
+  <div class="v3-zoom"><button data-z="in" title="확대">＋</button><button data-z="out" title="축소">－</button><button data-z="pan" title="한 손가락 이동 모드">✥ 이동</button><button data-z="home" title="처음 시점">⟲</button></div>
   <div class="v3-info" style="display:none"></div>
   <div class="v3-leg"><b>색 범례</b>${CATS.map(c => `<span><i style="background:${c[2]}40;border-color:${c[2]}"></i>${c[1]}</span>`).join('')}
     <span><i style="background:#ffcf5a;border-color:#fff"></i>진하게 칠함 = 마우스로 고른 기기</span>
@@ -1095,18 +1096,61 @@ function mount(stage, cb) {
     if (b.dataset.i === 'iso') { if (iso === sel) { iso = null; preset('iso'); } else isolate(sel); showInfo(sel, true); }
     if (b.dataset.i === 'schem' && cbs.goSchem) cbs.goSchem(sel.part, sel.id);
   };
-  let drag = null;
+  // 입력: 마우스(PC) / 터치(아이패드·폰) 분리
+  const HELP_PC = '드래그: 회전 · 오른쪽 드래그/Shift: 이동 · 휠: 확대 · 더블클릭: 처음 시점 · 기기 클릭: 설명';
+  const HELP_TOUCH = '한 손가락: 회전 · 두 손가락 벌리기/오므리기: 확대·축소 · 두 손가락 끌기: 이동 · 두 번 탭: 처음 시점 · 기기 탭: 설명';
+  const helpEl = root.querySelector('.v3-help');
+  const setTouch = on => { root.classList.toggle('touch', on); helpEl.textContent = on ? HELP_TOUCH : HELP_PC; };
+  setTouch(!!(window.matchMedia && matchMedia('(pointer: coarse)').matches) || navigator.maxTouchPoints > 1 && !(window.matchMedia && matchMedia('(pointer: fine)').matches));
+  const zoomBy = f => { cam.dist = Math.max(1, Math.min(200, cam.dist * f)); auto = false; anim = null; };
+  const panBy = (dx, dy) => { const k = cam.dist / 900; cam.tx -= (Math.cos(cam.yaw) * dx) * k; cam.ty -= (Math.sin(cam.yaw) * dx) * k; cam.tz += dy * k; };
+  const rotBy = (dx, dy) => { cam.yaw -= dx * 0.008; cam.pitch = Math.max(-1.5, Math.min(1.55, cam.pitch + dy * 0.008)); };
+  let panMode = false;
+  root.querySelector('.v3-zoom').onclick = e => {
+    const b = e.target.closest('[data-z]'); if (!b) return; const z = b.dataset.z;
+    if (z === 'in') zoomBy(1 / 1.3); else if (z === 'out') zoomBy(1.3);
+    else if (z === 'pan') { panMode = !panMode; b.classList.toggle('on', panMode); }
+    else { iso = null; preset('iso'); }
+  };
+  const pts = new Map(); let drag = null, pinch = null, lastTap = 0;
+  const two = () => { const [a, b] = [...pts.values()]; return { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; };
   cv.addEventListener('contextmenu', e => e.preventDefault());
-  cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); drag = { x: e.clientX, y: e.clientY, pan: e.button === 2 || e.shiftKey, moved: 0 }; auto = false; });
-  cv.addEventListener('pointermove', e => {
-    if (!drag) { hover = pick(e); cv.style.cursor = hover ? 'pointer' : 'grab'; return; }
-    const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY; drag.moved += Math.abs(dx) + Math.abs(dy);
-    if (drag.pan) { const k = cam.dist / 900; cam.tx -= (Math.cos(cam.yaw) * dx) * k; cam.ty -= (Math.sin(cam.yaw) * dx) * k; cam.tz += dy * k; }
-    else { cam.yaw -= dx * 0.008; cam.pitch = Math.max(-1.5, Math.min(1.55, cam.pitch + dy * 0.008)); }
+  cv.addEventListener('pointerdown', e => {
+    if (e.pointerType === 'touch' || e.pointerType === 'pen') { if (!root.classList.contains('touch')) setTouch(true); }
+    else if (e.pointerType === 'mouse' && root.classList.contains('touch') && !navigator.maxTouchPoints) setTouch(false);
+    try { cv.setPointerCapture(e.pointerId); } catch (_) {}
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); auto = false; anim = null;
+    if (pts.size === 2) { pinch = two(); if (drag) drag.moved = 99; }
+    else if (pts.size === 1) drag = { x: e.clientX, y: e.clientY, pan: e.button === 2 || e.shiftKey || panMode, moved: 0, touch: e.pointerType !== 'mouse' };
   });
-  cv.addEventListener('pointerup', e => { if (drag && drag.moved < 5) { const p = pick(e); if (p || !iso) { sel = p; showInfo(p); } } drag = null; });
-  cv.addEventListener('wheel', e => { e.preventDefault(); cam.dist = Math.max(1, Math.min(200, cam.dist * Math.exp(e.deltaY * 0.0012))); auto = false; }, { passive: false });
+  cv.addEventListener('pointermove', e => {
+    if (!pts.has(e.pointerId)) { if (e.pointerType === 'mouse') { hover = pick(e); cv.style.cursor = hover ? 'pointer' : 'grab'; } return; }
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pts.size >= 2 && pinch) {
+      const n = two(); zoomBy(pinch.d / n.d); panBy(n.x - pinch.x, n.y - pinch.y); pinch = n; return;
+    }
+    if (!drag) return;
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY; drag.moved += Math.abs(dx) + Math.abs(dy);
+    if (drag.pan) panBy(dx, dy); else rotBy(dx, dy);
+  });
+  const up = e => {
+    if (!pts.has(e.pointerId)) return; pts.delete(e.pointerId);
+    if (pts.size === 1) { // 두 손가락 → 한 손가락: 튀지 않게 기준점 다시 잡기
+      const [q] = pts.values(); pinch = null; drag = { x: q.x, y: q.y, pan: panMode, moved: 99, touch: true }; return;
+    }
+    if (pts.size === 0) {
+      if (e.type === 'pointerup' && drag && drag.moved < (drag.touch ? 10 : 5)) {
+        const now = performance.now();
+        if (drag.touch && now - lastTap < 320) { iso = null; preset('iso'); lastTap = 0; }
+        else { lastTap = drag.touch ? now : 0; const p = pick(e); if (p || !iso) { sel = p; showInfo(p); } }
+      }
+      drag = null; pinch = null;
+    }
+  };
+  cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+  cv.addEventListener('wheel', e => { e.preventDefault(); zoomBy(Math.exp(e.deltaY * (e.ctrlKey ? 0.01 : 0.0012))); }, { passive: false });
   cv.addEventListener('dblclick', () => { iso = null; preset('iso'); });
+  ['gesturestart', 'gesturechange'].forEach(t => cv.addEventListener(t, e => e.preventDefault()));
 }
 function setType(t) { if (!MODELS[t]) t = 'Mp'; type = t; model = MODELS[t][1](); model._cc = {}; sel = null; iso = null; mvK = {}; showInfo(null); [cam.tx, cam.ty, cam.tz] = model.c; sync(); }
 function preset(p) { let [y, pi, d] = PRESET[p]; if (p === 'iso' && model && model.iso) [y, pi] = model.iso; const k = (model && model.d || 21) / 21; anim = { from: { ...cam }, to: { ...cam, yaw: y, pitch: pi, dist: d * k, tx: model ? model.c[0] : L / 2, ty: model ? model.c[1] : 0, tz: model ? model.c[2] : 1.9 }, t: 0 }; auto = false; }
