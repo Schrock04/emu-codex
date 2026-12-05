@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EMU CODEX // 전기동차 공식 도감</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=Noto+Sans+KR:wght@300;400;500;700&family=JetBrains+Mono:wght@300;400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<header class="top">
+  <div class="brand" title="인트로 다시 보기">
+    <span class="logo-t">EMU CODEX</span>
+    <small>제2종 전기차량 · 전기동차 구조및기능 + 운전이론</small>
+  </div>
+  <nav id="tabs" class="tabs"></nav>
+  <button id="btn-intro" class="cy-btn" title="인트로 다시 보기">▶ INTRO</button>
+</header>
+
+<div class="layout">
+  <aside id="side" class="side">
+    <div class="side-head" id="side-head">MENU</div>
+    <div id="topics" class="topics"></div>
+  </aside>
+
+  <main class="main">
+    <section class="stage-wrap">
+      <div class="stage-head">
+        <div class="sh-l"><span class="sh-k" id="pt-kind">INTRO</span><b id="pt-title">-</b><span class="sh-step" id="pt-step"></span></div>
+        <button class="btn3d" id="btn-3d" title="마우스로 돌려 보는 3D">⟲ 3D로 돌려보기</button>
+        <div class="hud" id="hud">
+          <div><span>SPEED</span><b id="hud-v">0</b><i>km/h</i></div>
+          <div><span>MODE</span><b id="hud-mode">-</b></div>
+          <div><span>LINE</span><b id="hud-sys">AC</b></div>
+          <div><span>MCB</span><b id="hud-mcb">ON</b></div>
+        </div>
+      </div>
+      <div class="stage" id="stage">
+        <svg id="svg" viewBox="0 0 1600 760" preserveAspectRatio="xMidYMid meet">
+          <defs>
+            <pattern id="sleepers" width="40" height="22" patternUnits="userSpaceOnUse">
+              <rect x="6" y="0" width="22" height="22" fill="none" stroke="#2c2c2c"/>
+            </pattern>
+            <marker id="arw" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0 0L10 5L0 10z" fill="context-stroke"/>
+            </marker>
+          </defs>
+          <g id="world"><g id="scene"></g></g>
+        </svg>
+        <svg id="ov-lines" class="ov-lines"></svg>
+        <div id="pins" class="pins"></div>
+        <div id="cap" class="cap hide"><div class="cap-txt"></div></div>
+        <div id="info" class="info" style="display:none"></div>
+        <div id="alert" class="alert" style="display:none"></div>
+        <div id="probe" class="probe" style="display:none"></div>
+      </div>
+      <div id="leg2d" class="leg2d" hidden><b>색 범례</b><span><i class="f"></i>노란 칠 = 지금 동작 중인 기기</span><span><i class="pulse"></i>노란 깜박 = 지금 설명 중</span><span><i class="ln" style="border-color:#7cc8ff"></i>전기 (주회로)</span><span><i class="ln" style="border-color:#b08cff"></i>보조전원</span><span><i class="ln dot" style="border-color:#e9eef3"></i>압축공기</span><span><i class="ln" style="border-color:#5fd38d"></i>회생 전력 · 정상</span><span><i class="ln" style="border-color:#ffa64d"></i>기계 동력 · 힘</span><span><i class="ln" style="border-color:#ff4d4d"></i>고장 · 위험</span></div>
+      <div class="timeline" id="timeline">
+        <button class="tl-b" id="tl-prev" title="이전 단계 (←)">⏮</button>
+        <button class="tl-b big" id="tl-play" title="재생/일시정지 (Space)">❚❚</button>
+        <button class="tl-b" id="tl-next" title="다음 단계 (→)">⏭</button>
+        <div class="tl-bar" id="tl-bar"></div>
+        <button class="tl-b" id="tl-replay" title="처음부터">↻</button>
+      </div>
+    </section>
+
+    <section class="panel" id="panel"></section>
+    <footer class="foot">출처: 국토교통부 제2종 철도차량운전면허 표준교재 「전기동차 구조 및 기능」·「운전 이론 일반」·「도시철도 시스템 일반」(2023.09.06. 개정) · 식 번호는 교재 표기. 공공누리 제2유형(출처표시·상업적 이용금지).</footer>
+  </main>
+</div>
+
+<script src="js/data.js"></script>
+<script src="js/scenes.js"></script>
+<script src="js/scenes2.js"></script>
+<script src="js/scenes3.js"></script>
+<script src="js/scenes4.js"></script>
+<script src="js/scenes5.js"></script>
+<script src="js/view3d.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
