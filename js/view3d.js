@@ -1012,7 +1012,8 @@ window.SWKIND_D = ["직선 기본선에서 한쪽(좌 또는 우)으로만 갈�
 
 /* ---------- 뷰어 ---------- */
 
-const PRESET = { iso: [-0.75, 0.42, 21], side: [0, 0.02, 22], top: [0, 1.52, 22], under: [0, -1.1, 19], front: [-1.5708, 0.12, 16] };
+const PRESET = { iso: [-0.75, 0.42, 21], side: [0, 0, 22], top: [0, 1.5707, 22], under: [0, -1.5707, 19], front: [-1.5708, 0, 16] };
+const ORTHO = { side: 1, top: 1, under: 1, front: 1 }; // 정면·측면·위·아래 = 직교 투영 (원근 없음)
 /* 기기 분류 색 (박스 칠) */
 const CATS = [['elec', '전기 기기 (집전 · 주회로 · 견인)', '#ffcf5a'], ['air', '공기 기기 (압축 · 제동 · 출입문)', '#aab4bf'], ['aux', '보조전원 (SIV · 축전지)', '#b08cff'], ['mech', '기계 (대차 · 엔진 · 동력전달)', '#ffa64d'], ['sig', '선로 · 신호 · 승강장 장치', '#5fd38d']];
 const CATC = Object.fromEntries(CATS.map(c => [c[0], c[2]]));
@@ -1061,7 +1062,7 @@ MODELS.tcirc = ['궤도회로 · 폐색 (2폐색)', buildTcirc];
 MODELS.derail = ['탈선계수 (윤축 · 레일)', buildDerail];
 MODELS.tkind = ['분기기 종류', buildKind];
 const catOf = l => (l && (l.cat || CAT_OF[l.part])) || 'mech';
-let root, cv, ctx, model, type = 'Mp', cam = { yaw: -0.75, pitch: 0.42, dist: 30, tx: L / 2, ty: 0, tz: 1.9 }, layers = { body: true, eq: true, elec: true, air: true }, hover = null, sel = null, auto = true, t0 = 0, raf = 0, cbs = {};
+let root, cv, ctx, model, type = 'Mp', cam = { yaw: -0.75, pitch: 0.42, dist: 30, tx: L / 2, ty: 0, tz: 1.9, ortho: 0 }, layers = { body: true, eq: true, elec: true, air: true }, hover = null, sel = null, auto = true, t0 = 0, raf = 0, cbs = {};
 let hlIds = [], iso = null, mvK = {}, lastT = 0;
 function mount(stage, cb) {
   cbs = typeof cb === 'function' ? { pick: cb } : (cb || {});
@@ -1104,7 +1105,7 @@ function mount(stage, cb) {
   setTouch(document.documentElement.classList.contains('touchdev'));
   const zoomBy = f => { cam.dist = Math.max(1, Math.min(200, cam.dist * f)); auto = false; anim = null; };
   const panBy = (dx, dy) => { const k = cam.dist / 900; cam.tx -= (Math.cos(cam.yaw) * dx) * k; cam.ty -= (Math.sin(cam.yaw) * dx) * k; cam.tz += dy * k; };
-  const rotBy = (dx, dy) => { cam.yaw -= dx * 0.008; cam.pitch = Math.max(-1.5, Math.min(1.55, cam.pitch + dy * 0.008)); };
+  const rotBy = (dx, dy) => { cam.ortho = 0; cam.yaw -= dx * 0.008; cam.pitch = Math.max(-1.5707, Math.min(1.5707, cam.pitch + dy * 0.008)); };
   let panMode = false;
   root.querySelector('.v3-zoom').onclick = e => {
     const b = e.target.closest('[data-z]'); if (!b) return; const z = b.dataset.z;
@@ -1162,7 +1163,7 @@ function mount(stage, cb) {
   root.querySelector('.v3-leg .lg-dot').onclick = e => { e.currentTarget.parentNode.classList.toggle('open'); };
 }
 function setType(t) { if (!MODELS[t]) t = 'Mp'; type = t; model = MODELS[t][1](); model._cc = {}; sel = null; iso = null; mvK = {}; showInfo(null); [cam.tx, cam.ty, cam.tz] = model.c; sync(); }
-function preset(p) { let [y, pi, d] = PRESET[p]; if (p === 'iso' && model && model.iso) [y, pi] = model.iso; const k = (model && model.d || 21) / 21; anim = { from: { ...cam }, to: { ...cam, yaw: y, pitch: pi, dist: d * k, tx: model ? model.c[0] : L / 2, ty: model ? model.c[1] : 0, tz: model ? model.c[2] : 1.9 }, t: 0 }; auto = false; }
+function preset(p) { let [y, pi, d] = PRESET[p]; if (p === 'iso' && model && model.iso) [y, pi] = model.iso; const k = (model && model.d || 21) / 21; anim = { from: { ...cam }, to: { ...cam, ortho: ORTHO[p] || 0, yaw: y, pitch: pi, dist: d * k, tx: model ? model.c[0] : L / 2, ty: model ? model.c[1] : 0, tz: model ? model.c[2] : 1.9 }, t: 0 }; auto = false; }
 function isolate(l) {
   iso = l; const [x0, x1, y0, y1, z0, z1] = l.b; const s = Math.max(x1 - x0, y1 - y0, z1 - z0, 0.3);
   anim = { from: { ...cam }, to: { ...cam, dist: s * 2.4 + 1.2, tx: (x0 + x1) / 2, ty: (y0 + y1) / 2, tz: (z0 + z1) / 2 }, t: 0 }; auto = false;
@@ -1217,10 +1218,11 @@ function basis() {
 }
 function proj(B, p) {
   const d = [p[0] - B.E[0], p[1] - B.E[1], p[2] - B.E[2]];
-  const z = d[0] * B.f[0] + d[1] * B.f[1] + d[2] * B.f[2]; if (z < 0.3) return null;
+  const z = d[0] * B.f[0] + d[1] * B.f[1] + d[2] * B.f[2], m = cam.ortho || 0;
+  if (m < 0.999 && z < 0.3) return null;
   const x = d[0] * B.r[0] + d[1] * B.r[1] + d[2] * B.r[2], y = d[0] * B.u[0] + d[1] * B.u[1] + d[2] * B.u[2];
-  const F = Math.min(VW, VH * 1.9) * 0.9;
-  return [VW / 2 + x / z * F, VH / 2 - y / z * F, z];
+  const F = Math.min(VW, VH * 1.9) * 0.9, k = (1 - m) / Math.max(z, 0.3) + m / cam.dist; // m=1: 직교 투영
+  return [VW / 2 + x * k * F, VH / 2 - y * k * F, z];
 }
 const corners = ([x0, x1, y0, y1, z0, z1]) => [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0], [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]];
 function hull(P) {
@@ -1254,7 +1256,7 @@ function loop(now) {
   if (cv.width !== Math.round(R.width * dpr) || cv.height !== Math.round(R.height * dpr)) { cv.width = Math.round(R.width * dpr); cv.height = Math.round(R.height * dpr); }
   VW = R.width; VH = R.height; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   const t = (now - t0) / 1000, dt = Math.min(0.1, lastT ? (now - lastT) / 1000 : 0.016); lastT = now;
-  if (anim) { anim.t = Math.min(1, anim.t + 0.035); const k = anim.t < .5 ? 4 * anim.t ** 3 : 1 - (-2 * anim.t + 2) ** 3 / 2; ['yaw', 'pitch', 'dist', 'tx', 'ty', 'tz'].forEach(key => (cam[key] = anim.from[key] + (anim.to[key] - anim.from[key]) * k)); if (anim.t >= 1) anim = null; }
+  if (anim) { anim.t = Math.min(1, anim.t + 0.035); const k = anim.t < .5 ? 4 * anim.t ** 3 : 1 - (-2 * anim.t + 2) ** 3 / 2; ['yaw', 'pitch', 'dist', 'tx', 'ty', 'tz', 'ortho'].forEach(key => (cam[key] = anim.from[key] + (anim.to[key] - anim.from[key]) * k)); if (anim.t >= 1) anim = null; }
   else if (auto) cam.yaw += 0.0025;
   ctx.fillStyle = '#000'; ctx.fillRect(0, 0, VW, VH);
   const B = basis();

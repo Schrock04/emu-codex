@@ -331,10 +331,28 @@ function renderPins() {
 $('#pins').addEventListener('click', e => { const c = e.target.closest('.fcard'); if (c) flashCalc(c.dataset.f); });
 
 /* ---------- 부품 정보 ---------- */
+// 누른 점을 품는 기기 중 가장 작은 것 (선이 얇거나 다른 기기 안에 있어도 고를 수 있게)
+function partAt(x, y) {
+  let best = null, ba = Infinity; const pad = 8;
+  $$('#scene .part').forEach(p => {
+    const R = p.getBoundingClientRect(); if (R.width < 1 && R.height < 1) return;
+    if (x < R.left - pad || x > R.right + pad || y < R.top - pad || y > R.bottom + pad) return;
+    const a = (R.width + pad) * (R.height + pad); if (a < ba) { ba = a; best = p; }
+  });
+  return best ? { el: best, small: ba < 140 * 140 } : null;
+}
 svg.addEventListener('click', e => {
   const hv = e.target.closest('[data-v]');
-  if (hv) { const src = hv.classList.contains('hit') ? hv.previousElementSibling : hv; probe(src && src.dataset && src.dataset.v ? src : hv, e); return; }
-  const p = e.target.closest('.part'); if (!p) { hideInfo(); return; }
+  const near = partAt(e.clientX, e.clientY); // 얇은 선 기기도 근처를 누르면 잡히게
+  if (hv && !(near && near.small && !e.target.closest('.part'))) { const src = hv.classList.contains('hit') ? hv.previousElementSibling : hv; probe(src && src.dataset && src.dataset.v ? src : hv, e); return; }
+  const direct = e.target.closest('.part');
+  let p = direct;
+  if (near && near.el !== direct) {
+    const R = near.el.getBoundingClientRect(), T = e.target.getBoundingClientRect();
+    const inside = e.clientX >= R.left && e.clientX <= R.right && e.clientY >= R.top && e.clientY <= R.bottom;
+    if (!direct || (inside && R.width * R.height < T.width * T.height)) p = near.el; // 직접 누른 도형이 더 작으면 그 기기 우선
+  }
+  if (!p) { hideInfo(); return; }
   if (/^p-k\d$/.test(p.id) && S.scene === 'turnout') { S.swKind = +p.id.slice(3); S.dirty = true; S.playing = false; syncPlayBtn(); hideCap(); S.capOff = true; if (V3D.isOpen()) open3d('tkind'); hideInfo(); return; }
   const d = PARTS[p.dataset.part]; if (!d) return;
   S.playing = false; syncPlayBtn();
@@ -531,5 +549,5 @@ $('#btn-3d').onclick = () => { if (V3D.isOpen()) { V3D.close(); return; } S.play
 renderTabs(); renderTopics();
 startIntro();
 requestAnimationFrame(tick);
-window.__S = S;
+window.__S = S; window.__go = goScene;
 })();
