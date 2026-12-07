@@ -168,7 +168,7 @@ function applySet(o) {
   if ('v' in o) S.v = o.v;
   if ('door' in o) S.door = o.door && S.v < 0.5;
   if ('mode' in o) setMode(o.mode, true);
-  ['regen', 'sys', 'mcb', 'occ', 'cat', 'panUp', 'acmOn', 'air', 'blk', 'drv', 'ttype', 'psdObs', 'sw', 'swDir', 'swLock', 'ptype', 'swRun', 'atsM', 'atsAsp'].forEach(k => { if (k in o) S[k] = o[k]; });
+  ['regen', 'sys', 'mcb', 'occ', 'cat', 'panUp', 'acmOn', 'air', 'blk', 'drv', 'ttype', 'psdObs', 'sw', 'swDir', 'swLock', 'ptype', 'swRun', 'atsM', 'atsAsp', ...Object.keys(window.OVCTL || {})].forEach(k => { if (k in o) S[k] = o[k]; });
   if ('dead' in o) startDead(o.dead);
   if ('swRun' in o && window.SWRUN) SWRUN(o.swRun);
   S.dirty = true; syncPanel();
@@ -366,6 +366,7 @@ function hideInfo() { $('#info').style.display = 'none'; $('#info').dataset.el =
 /* ---------- 조작 패널 ---------- */
 function seg(name, opts) { return `<div class="ctl"><label>${name}</label><div class="seg">${opts.map(o => `<button data-act="${o[0]}" class="${o[2] || ''}">${o[1]}</button>`).join('')}</div></div>`; }
 const CTL = {
+  ...(window.OVCTL ? Object.fromEntries(Object.entries(OVCTL).map(([k, o]) => ['ov_' + k, () => seg(o.label, o.opts.map(([v, l]) => ['ov-' + k + '-' + v, l]))])) : {}),
   elec: () => seg('전기 흐름', [['elec-run', '▶ 재생'], ['elec-stop', '❚❚ 정지']]),
   air: () => seg('공기 흐름', [['air-on', '표시'], ['air-off', '끄기']]),
   sys: () => seg('전차선 구간', [['sys-AC', 'AC 25kV'], ['sys-DC', 'DC 1.5kV']]),
@@ -462,8 +463,9 @@ $('#panel').addEventListener('click', e => {
   if (a.startsWith('circ-')) { const [, sy, md] = a.split('-'); S.sys = sy; if (md === 'regen') { S.mode = 'brake'; S.regen = true; } else S.mode = 'power'; S.reveal = null; S.playing = false; syncPlayBtn(); hideCap(); S.capOff = true; if (S.scene !== 'mc') goScene('mc', 'full'); }
   if (a.startsWith('blk-')) S.blk = a.slice(4);
   /* 화면 구성을 바꾸는 버튼: 확대 상태였으면 전체 화면으로 (설명 박스도 닫음) */
-  if (/^(pt-|drv-|ttype-|atsm-|dir-|lock-|run-go|cat-)/.test(a)) { S.playing = false; syncPlayBtn(); hideCap(); S.capOff = true; S.focus = []; applyFocus(); setCam('full'); }
+  if (/^(pt-|drv-|ttype-|atsm-|dir-|lock-|run-go|cat-|ov-)/.test(a)) { S.playing = false; syncPlayBtn(); hideCap(); S.capOff = true; S.focus = []; applyFocus(); setCam('full'); }
   if (a.startsWith('drv-')) S.drv = a.slice(4);
+  if (a.startsWith('ov-')) { const [, k, v] = a.split('-'); S[k] = v; S.dirty = true; const sc = OVCTL[k] && OVCTL[k].scene; if (sc && S.scene !== sc) goScene(sc, 'full'); }
   if (a.startsWith('atsm-')) { S.atsM = a.slice(5); S.atsT = 0; S.atsRx = null; if (S.scene !== 'ats') goScene('ats', 'full'); }
   if (a.startsWith('asp-')) { S.atsAsp = a.slice(4); S.atsRx = null; }
   if (a === 'sim-pause') SIMCTL.pause = !SIMCTL.pause;
@@ -504,6 +506,7 @@ function syncPanel() {
     'asp-G': (S.atsAsp || 'G') === 'G', 'asp-YG': S.atsAsp === 'YG', 'asp-Y': S.atsAsp === 'Y', 'asp-YY': S.atsAsp === 'YY', 'asp-R': S.atsAsp === 'R',
     'drv-all': (S.drv || 'all') === 'all', 'drv-res': S.drv === 'res', 'drv-chop': S.drv === 'chop', 'drv-vvvf': S.drv === 'vvvf', 'obs-on': !!S.psdObs, 'obs-off': !S.psdObs,
   };
+  Object.entries(window.OVCTL || {}).forEach(([k, o]) => o.opts.forEach(([v]) => { on['ov-' + k + '-' + v] = (S[k] || o.def) === v; }));
   $$('#panel [data-act]').forEach(b => b.classList.toggle('on', !!on[b.dataset.act]));
 }
 window.addEventListener('resize', () => { S.capReady = false; });
@@ -540,7 +543,7 @@ function model3d() {
   const byTopic = { safety: 'ats3d', circuit: 'tcirc', cant: 'cant', slack: 'slack', grade: 'grade', gauge: 'track', derail: 'derail', turnout: 'turnout', swdir: 'turnout', swtype: 'turnout', ktx: 'ktx', dl: 'dl', el: 'el' };
   if (S.topic && byTopic[S.topic.id]) return byTopic[S.topic.id];
   if (S.scene === 'turnout') return 'turnout';
-  const m = { energy: 'grid', grid: 'grid', ohm: 'grid', upower: 'grid', catenary: S.cat === 'rigid' ? 'rigid' : 'cat', run4: 'cat', dead: 'cat', formation: 'Mp', xray: 'Mp', mt: 'Mp', motor: 'bogie', gear: 'bogie', adhesion: 'bogie', drive: 'bogie', brake: S.mode === 'brake' ? 'tbogie' : 'bogie', brakeG: 'tbogie', door: 'door3d', psd: 'psd3d', urban: 'psd3d', safety: 'track', runcurve: 'track', section: 'track', curve: 'track', slope: 'track', circuit: 'track', block: 'track', occ: 'Mp', trains: S.ttype || 'ktx' };
+  const m = { ocstype: ['tbar', 'rbar'].includes(S.ocsT) ? 'rigid' : 'cat', bracket: 'cat', rigidbar: 'rigid', ocsgeo: 'cat', ocssec: 'cat', energy: 'grid', grid: 'grid', ohm: 'grid', upower: 'grid', catenary: S.cat === 'rigid' ? 'rigid' : 'cat', run4: 'cat', dead: 'cat', formation: 'Mp', xray: 'Mp', mt: 'Mp', motor: 'bogie', gear: 'bogie', adhesion: 'bogie', drive: 'bogie', brake: S.mode === 'brake' ? 'tbogie' : 'bogie', brakeG: 'tbogie', door: 'door3d', psd: 'psd3d', urban: 'psd3d', safety: 'track', runcurve: 'track', section: 'track', curve: 'track', slope: 'track', circuit: 'track', block: 'track', occ: 'Mp', trains: S.ttype || 'ktx' };
   return m[S.scene] || 'Mp';
 }
 function sync3dBtn() { const b = $('#btn-3d'); if (!b) return; b.hidden = SCHEM.includes(S.scene) || (!S.intro && S.topic && S.topic.tab === 'theory'); const lg = $('#leg2d'); if (lg) lg.hidden = V3D.isOpen() || S.intro; b.textContent = V3D.isOpen() ? '✕ 3D 닫기' : '⟲ 3D로 돌려보기'; }
