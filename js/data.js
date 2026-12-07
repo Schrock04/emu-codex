@@ -383,7 +383,7 @@ const TOPICS = [
       { reveal: 1, cam: 'top', cap: '전차선 <b>AC 25,000V</b>를 M\'차 <b>Pan1·Pan2</b>가 집전합니다. (설계도의 선을 누르면 전압이 나와요)', at: 'pan2', set: { sys: 'AC', mode: 'power', regen: true, mcb: true, panUp: true, v: 30 } },
       { reveal: 2, cam: 'top', cap: '<b>PT</b>가 교류를 검지해 운전실 AC등 점등 → ADS 교류 → <b>MCB</b>(주차단기) 투입. <b>ACArr</b>는 이상전압을 대지로 방전합니다.', at: 'mcb' },
       { reveal: 3, cam: 'mid', cap: '<b>ADCg</b> 교류측 → <b>MF</b>(주휴즈) → <b>CT1</b>(과전류 검출, ACOCR) → <b>MT 1차 권선</b> → 접지 (차륜 → 레일로 귀선).', at: 'mtx' },
-      { reveal: 4, cam: 'mid', cap: 'MT 2차 권선 2조에서 <b>AC 840V</b>. <b>K</b>(접촉기)와 <b>AK·CHRe</b>(충전저항)가 돌입전류를 막으며 양쪽 컨버터로 보냅니다.', at: 'mtx' },
+      { reveal: 4, cam: 'mid', cap: 'MT 2차 권선 2조에서 <b>AC 840V</b>. <b>K</b>(접촉기)와 <b>AK · CRe</b>(충전저항)가 돌입전류를 막으며 양쪽 컨버터로 보냅니다.', at: 'mtx' },
       { reveal: 5, cam: 'mid', cap: '<b>컨버터</b>(PWM)가 AC 840V를 <b>DC 1,800V</b>로 바꾸고, <b>FC</b>(필터 콘덴서)가 직류를 평활합니다.', at: 'con1' },
       { reveal: 6, cam: 'left', cap: '<b>VVVF 인버터</b>가 DC 1,800V를 <b>3상 가변전압·가변주파수</b>(최대 1,100V) 교류로 바꿉니다.', at: 'inv1' },
       { reveal: 7, cam: 'left', cap: '<b>견인전동기(TM)</b>가 회전 → 기어 → 동륜. 왼쪽은 M차, 오른쪽은 M\'차, 각각 TM 4대입니다.', at: 'tm1' },

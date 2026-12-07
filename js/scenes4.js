@@ -403,7 +403,7 @@ SC.mt = {
     h += `<g class="${A}"><path class="sw" d="M440 520 V600" data-v="1차 권선 → 접지 (차륜 → 레일)"/>${GND(440, 600)}${T(452, 600, '1차 → 접지 → 레일', 'tiny')}</g>`;
     // 2차 출력 → 컨버터 2대
     h += `<g class="${A}"><path class="sw" d="M1000 300 H1040 M1000 420 H1040"/>`;
-    h += `<rect class="sbox" x="1040" y="286" width="44" height="28"/>${T(1062, 305, 'K', 'bs', 'middle')}<rect class="sbox" x="1040" y="406" width="44" height="28"/>${T(1062, 425, 'K', 'bs', 'middle')}${T(1062, 278, 'AK · CHRe', 'tiny', 'middle')}`;
+    h += `<rect class="sbox" x="1040" y="286" width="44" height="28"/>${T(1062, 305, 'K', 'bs', 'middle')}<rect class="sbox" x="1040" y="406" width="44" height="28"/>${T(1062, 425, 'K', 'bs', 'middle')}${T(1062, 278, 'AK · CRe', 'tiny', 'middle')}`;
     h += `<path class="sw" d="M1084 300 H1110 M1084 420 H1110"/></g>`;
     h += PART('convo', 'conv', `<rect class="sbox" x="1110" y="262" width="110" height="76"/>${T(1165, 296, '컨버터 1', 'bt sm2', 'middle')}${T(1165, 314, 'AC 840V→DC', 'bs', 'middle')}<rect class="sbox" x="1110" y="382" width="110" height="76"/>${T(1165, 416, '컨버터 2', 'bt sm2', 'middle')}${T(1165, 434, 'AC 840V→DC', 'bs', 'middle')}`, A);
     // 직류 링크 · FC · 인버터 · TM

@@ -84,7 +84,7 @@ SC.mc = {
     h += SW('M860 120 H930') + SP('egs', 'egs', 0, `<path class="sw" d="M930 120 L950 110 M952 120 H970"/>${GND(970, 120)}`) + T(940, 104, 'EGS', 'tiny', 'middle');
     // PT
     h += SW('M800 140 H700') + SP('pt', 'pt', q.mcb, `<circle class="scoil2" cx="690" cy="140" r="10"/><circle class="scoil2" cx="676" cy="140" r="10"/>`) + T(683, 122, 'PT', 'tiny', 'middle');
-    h += SW('M666 140 H600', '', 'ctrl') + T(596, 136, 'SYN · 교류/직류 검지', 'tiny', 'end') + T(596, 152, '→ 운전실 AC등 / DC등', 'tiny dim', 'end');
+    h += SW('M666 140 H600', '', 'ctrl') + T(596, 136, 'SYN 동기신호 회로차단기', 'tiny', 'end') + T(596, 152, 'PT 검지 → 운전실 AC등 / DC등', 'tiny dim', 'end');
     // 주선 x=800
     h += SW('M800 120 V245', V.pan);
     h += SP('mcb', 'mcb', q.mcb, `<path class="sw thick" d="M786 170 a14 10 0 0 0 28 0 M786 182 a14 10 0 0 1 28 0"/>`) + T(822, 180, 'MCB 주차단기', 'tiny');
@@ -113,8 +113,8 @@ SC.mc = {
     if (ac) h += SFL('M800 245 V293 M800 307 V405 M800 535 V560', K, q.acpri, V.acpri);
     // 2차 → K/AK → 컨버터
     h += SW('M765 440 H660 M765 500 H660', V.acsec) + SW('M835 440 H940 M835 500 H940', V.acsec);
-    h += CONT(720, 440) + CONT(720, 500) + T(720, 428, 'K', 'tiny', 'middle') + RES(700, 456) + T(712, 474, 'AK·CHRe', 'tiny dim', 'middle') + `<path class="sw" d="M688 456 H682 V440 M712 456 H718 V440"/>`;
-    h += CONT(880, 440) + CONT(880, 500) + T(880, 428, 'K', 'tiny', 'middle') + RES(900, 456) + T(888, 474, 'AK·CHRe', 'tiny dim', 'middle') + `<path class="sw" d="M888 456 H882 V440 M912 456 H918 V440"/>`;
+    h += CONT(720, 440) + CONT(720, 500) + T(720, 428, 'K', 'tiny', 'middle') + RES(700, 456) + T(712, 474, 'AK · CRe', 'tiny dim', 'middle') + `<path class="sw" d="M688 456 H682 V440 M712 456 H718 V440"/>`;
+    h += CONT(880, 440) + CONT(880, 500) + T(880, 428, 'K', 'tiny', 'middle') + RES(900, 456) + T(888, 474, 'AK · CRe', 'tiny dim', 'middle') + `<path class="sw" d="M888 456 H882 V440 M912 456 H918 V440"/>`;
     h += T(718, 528, 'AC 840V', 'tiny', 'middle') + T(882, 528, 'AC 840V', 'tiny', 'middle');
     if (ac) h += SFL('M765 440 H660 M765 500 H660 M835 440 H940 M835 500 H940', K, q.acsec, V.acsec);
     // 컨버터 · FC · 인버터 · TM (왼쪽 M차)

@@ -559,3 +559,12 @@ html.touchdev .v3-leg:not(.open),html.touchdev .leg2d:not(.open){padding:4px 6px
 html.touchdev .v3-leg:not(.open)>:not(.lg-dot),html.touchdev .leg2d:not(.open)>:not(.lg-dot){display:none}
 html.touchdev .v3-leg.open .lg-dot::after,html.touchdev .leg2d.open .lg-dot::after{content:' 닫기';font-size:12px;letter-spacing:0}
 html.touchdev .v3d,html.touchdev .v3d *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+
+/* 설명 상자 닫기 · 약어 글자 */
+.cap{padding-right:34px}
+.cap-x{position:absolute;right:4px;top:3px;width:26px;height:26px;background:none;border:1px solid transparent;color:var(--soft);font-size:18px;line-height:22px;cursor:pointer;padding:0}
+.cap-x:hover{color:var(--ink);border-color:var(--line2)}
+html.touchdev .cap-x{width:34px;height:34px;font-size:22px}
+html.touchdev .cap{padding-right:42px}
+#scene text.gl{cursor:help;text-decoration:underline dotted rgba(255,255,255,.35);text-underline-offset:3px}
+#scene text.gl:hover{fill:var(--yel)}

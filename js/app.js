@@ -27,6 +27,7 @@ function sceneSig() {
 function renderScene() {
   const sc = SC[S.scene]; if (!sc) return;
   sceneEl.innerHTML = sc.build(S);
+  if (window.markGloss) markGloss(sceneEl);
   lastSig = sceneSig(); S.dirty = false;
   cache = { rots: $$('#scene .spin .rot'), scroll: $$('#scene .scroll'), rotw: $$('#scene .rotw'), rotg: $$('#scene .rotg'), rotm: $$('#scene .rotm') };
   addHits(); applyFocus(); applyReveal(); S.faults.forEach(id => document.getElementById('p-' + id)?.classList.add('danger'));
@@ -341,7 +342,25 @@ function partAt(x, y) {
   });
   return best ? { el: best, small: ba < 140 * 140 } : null;
 }
+// 약어 글자 근처 (기호를 눌러도 옆 글자의 약어로 설명)
+function glossNear(x, y, r = 34) {
+  let best = null, bd = r;
+  $$('#scene text.gl').forEach(t => { const R = t.getBoundingClientRect(); const dx = Math.max(R.left - x, 0, x - R.right), dy = Math.max(R.top - y, 0, y - R.bottom), d = Math.hypot(dx, dy); if (d < bd) { bd = d; best = t; } });
+  return best;
+}
+let glN = 0;
+function showPartInfo(key, el) {
+  const d = PARTS[key]; if (!d) return false;
+  if (!el.id) el.id = 'gl-' + (++glN);
+  S.playing = false; syncPlayBtn();
+  const info = $('#info'); info.dataset.el = el.id;
+  info.innerHTML = `<button class="x" aria-label="닫기">×</button><h4>${d.n}</h4><div class="en">${d.en}</div><span class="loc">위치 · ${d.loc}</span><div>${d.d}</div>${d.f.length ? `<div class="chips">${d.f.map(f => `<span class="chip" data-f="${f}">${FORMULAS[f].name}</span>`).join('')}</div>` : ''}`;
+  info.style.display = ''; return true;
+}
 svg.addEventListener('click', e => {
+  // 약어 글자(FC · CHR · BF …)를 누르면 그 용어 설명
+  const gt = (e.target.closest && e.target.closest('text.gl')) || document.elementsFromPoint(e.clientX, e.clientY).find(el => el.matches && el.matches('#scene text.gl'));
+  if (gt) { const k = glossAt(gt, e.clientX, e.clientY); if (k && showPartInfo(k, gt)) return; }
   const hv = e.target.closest('[data-v]');
   const near = partAt(e.clientX, e.clientY); // 얇은 선 기기도 근처를 누르면 잡히게
   if (hv && !(near && near.small && !e.target.closest('.part'))) { const src = hv.classList.contains('hit') ? hv.previousElementSibling : hv; probe(src && src.dataset && src.dataset.v ? src : hv, e); return; }
@@ -352,14 +371,13 @@ svg.addEventListener('click', e => {
     const inside = e.clientX >= R.left && e.clientX <= R.right && e.clientY >= R.top && e.clientY <= R.bottom;
     if (!direct || (inside && R.width * R.height < T.width * T.height)) p = near.el; // 직접 누른 도형이 더 작으면 그 기기 우선
   }
-  if (!p) { hideInfo(); return; }
+  if (!p) { const t = glossNear(e.clientX, e.clientY); const k = t && glossAt(t, e.clientX, e.clientY); if (k && showPartInfo(k, t)) return; hideInfo(); return; }
   if (/^p-k\d$/.test(p.id) && S.scene === 'turnout') { S.swKind = +p.id.slice(3); S.dirty = true; S.playing = false; syncPlayBtn(); hideCap(); S.capOff = true; if (V3D.isOpen()) open3d('tkind'); hideInfo(); return; }
-  const d = PARTS[p.dataset.part]; if (!d) return;
-  S.playing = false; syncPlayBtn();
-  const info = $('#info'); info.dataset.el = p.id;
-  info.innerHTML = `<button class="x" aria-label="닫기">×</button><h4>${d.n}</h4><div class="en">${d.en}</div><span class="loc">위치 · ${d.loc}</span><div>${d.d}</div>${d.f.length ? `<div class="chips">${d.f.map(f => `<span class="chip" data-f="${f}">${FORMULAS[f].name}</span>`).join('')}</div>` : ''}`;
-  info.style.display = '';
+  if (!PARTS[p.dataset.part]) { const t = glossNear(e.clientX, e.clientY); const k = t && glossAt(t, e.clientX, e.clientY); if (k) showPartInfo(k, t); return; }
+  showPartInfo(p.dataset.part, p);
 });
+// 설명 상자 닫기 (오른쪽 위 ×)
+$('#cap').addEventListener('click', e => { if (e.target.closest('.cap-x')) { S.capOff = true; hideCap(); $('#ov-lines').innerHTML = ''; } });
 $('#info').addEventListener('click', e => { if (e.target.closest('.x')) { hideInfo(); return; } const c = e.target.closest('.chip'); if (c) flashCalc(c.dataset.f); });
 function hideInfo() { $('#info').style.display = 'none'; $('#info').dataset.el = ''; }
 
