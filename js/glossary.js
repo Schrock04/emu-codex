@@ -8,7 +8,7 @@ Object.assign(PARTS, {
   chr: { n: '충전 저항기 (CHR)', en: 'Charging Resistor', loc: 'C/I 차단기함 (직류구간)', d: '직류구간 기동 때 L3만 먼저 들어가면 전차선 전기가 CHR을 거쳐 FC를 천천히 초기 충전합니다. 큰 돌입전류를 막는 역할이고, 충전이 끝나면 L2가 투입되어 CHR을 건너뛰고 L2 → L3 → 인버터로 전기가 갑니다.', f: [] },
   cre: { n: 'AC 보조접촉기 · 충전 저항기 (AK · CRe)', en: 'Auxiliary Contactor · Charging Resistor', loc: 'C/I 함 (교류구간)', d: '교류구간 기동 때 교류접촉기 K보다 AK가 먼저 투입되어, MT 2차 전원이 충전 저항기(CRe)를 거쳐 FC를 초기 충전합니다(돌입전류 방지). 충전이 끝나 K가 투입되면 AK는 차단됩니다.', f: [] },
   k: { n: '교류접촉기 (K)', en: 'AC Contactor', loc: 'C/I 함 · MT 2차 ↔ 컨버터', d: 'AK로 FC 초기 충전이 끝난 뒤 K가 투입되면 MT 2차(AC 840V)와 컨버터가 연결되어 컨버터가 기동합니다. TCU 제어신호나 보호장치가 동작하면 차단됩니다.', f: [] },
-  bf: { n: 'BF1 · BF2 (퓨즈)', en: 'Fuse', loc: "M'차 하부 보조 제어함", d: '주회로에서 SIV로 가는 전원 길목의 퓨즈입니다. 교류구간: 컨버터 → L3 → ADd2 → BF2 → SIV / 직류구간: L1 → ADd1 → BF2 → SIV. 과전류가 흐르면 녹아서(용손) 회로를 끊으며, BF2 용손은 운전실 리셋으로 복귀할 수 없는 중고장입니다.', f: [] },
+  bf: { n: '모선보호 퓨즈 1 · 2 (BF1 · BF2)', en: 'Bus Fuse 1, 2', loc: "M'차 하부 보조 제어함", d: '주회로에서 SIV로 가는 전원 모선을 보호하는 퓨즈입니다. 교류구간: 컨버터 → L3 → ADd2 → BF2 → SIV / 직류구간: L1 → ADd1 → BF2 → SIV. 과전류가 흐르면 녹아서(용손) 회로를 끊으며, BF2 용손은 운전실 리셋으로 복귀할 수 없는 중고장입니다.', f: [] },
   l1: { n: 'L1 차단기 (고속 차단기)', en: 'Line Breaker "L1"', loc: 'C/I 차단기함', d: '직류구간에서 전차선 DC 1,500V를 주변환장치로 넣어 주고, 사고 전류가 흐르면 빠르게 끊는 고속 차단기입니다. 뒤에 L2 · L3(Unit Switch)가 이어집니다. L1이 trip되면 운전실에 표시등이 켜집니다.', f: [] },
   ct1: { n: '변류기 CT1 · 교류과전류 계전기 ACOCR', en: 'Current Transformer · AC Over Current Relay', loc: "M'차 하부 · MFs와 MT 사이", d: 'CT1이 MT 1차 쪽으로 흐르는 과전류를 검지하면 ACOCR이 여자되어 MCB를 사고 차단합니다. (CT1 과전류 검지 → ACOCR 여자 → MCB 차단)', f: [] },
   hb: { n: '고속도 차단기 (HB)', en: 'High-speed Circuit Breaker', loc: '주회로 입구', d: '단락 · 과전류 같은 사고 전류를 아주 빠르게 끊어 주회로 기기를 보호하는 차단기입니다.', f: [] },
