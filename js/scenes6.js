@@ -123,40 +123,58 @@ SC.ocstype = {
    2. 가동브래킷 I형 · O형 (곡선로)
    ========================================================= */
 function cantilever(type, x0, y0) {
-  // 정면 단면 (곡선 바깥쪽 = 오른쪽)
-  const I = type === 'I', trackC = x0 + 330, out = 1; // 선로 중심
-  const poleX = I ? trackC + 230 : trackC - 230; // I형: 바깥쪽(오른쪽) 전주, O형: 안쪽(왼쪽) 전주
-  const s = I ? -1 : 1; // 전주 → 선로 방향
-  const railY = y0 + 520, msgY = y0 + 110, cwY = y0 + 250, cwX = trackC + 40; // 편위: 바깥쪽 200mm (과장)
+  // 정면 단면 (곡선 바깥쪽 = 오른쪽) · 교재 그림 7-13 형태
+  const I = type === 'I', trackC = x0 + 330;
+  const poleX = I ? trackC + 250 : trackC - 250, s = I ? -1 : 1; // s: 전주 → 선로 방향
+  const railY = y0 + 560, hU = y0 + 120, hL = y0 + 250, cwY = y0 + 300, cwX = trackC + 40, msgX = trackC + 12;
   let h = '';
-  // 궤도 (캔트로 바깥쪽 높게)
-  h += P(`M${trackC - 70} ${railY + 4} L${trackC + 70} ${railY - 4}`, '#5b636b', 8) + `<rect class="rail" x="${trackC - 46}" y="${railY - 10}" width="10" height="8"/><rect class="rail" x="${trackC + 36}" y="${railY - 15}" width="10" height="8"/>`;
-  h += L(trackC, railY - 30, trackC, y0 + 60, '#3a3f45', 1, 'stroke-dasharray:6 6') + T(trackC, railY + 40, '궤도 중심', 'tiny dim', 'middle');
-  h += T(x0 + 20, railY + 40, '← 곡선 안쪽', 'tiny dim') + T(x0 + 640, railY + 40, '곡선 바깥쪽 →', 'tiny dim', 'end');
-  // 전주
-  h += POLE(poleX, y0 + 40, railY + 30, 'bpole') + T(poleX, railY + 60, I ? '전주 (곡선 바깥쪽)' : '전주 (곡선 안쪽)', 'lbl', 'middle');
-  // 가동브래킷: 수평파이프(위) + 경사파이프(아래) + 장간애자
-  const tip = I ? trackC - 70 : trackC + 110; // 브래킷 끝
-  const hy = msgY - 8, dyB = cwY - 40;
-  h += PART('ins1', 'ins', INS(poleX + s * 14, hy, 5, true)) + PART('ins2', 'ins', INS(poleX + s * 14, dyB, 5, true));
-  h += PART('hpipe', 'bracket', L(poleX + s * 48, hy, tip, hy, C.o, 3)) + T((poleX + tip) / 2, hy - 14, '수평 파이프', 'tiny', 'middle');
-  h += PART('dpipe', 'bracket', L(poleX + s * 48, dyB, tip, hy + 4, C.o, 3)) + T((poleX + tip) / 2 + s * 30, dyB - 30 + 20, '경사 파이프', 'tiny', 'middle');
-  h += T(poleX + s * 30, hy + 34, '장간애자', 'tiny yel', 'middle');
-  // 조가선 (브래킷 끝 위)
-  const msgX = trackC;
-  h += `<circle cx="${msgX}" cy="${hy - 6}" r="6" ${st(C.w, 2)}/>` + T(msgX, hy - 22, '조가선', 'tiny', 'middle');
-  h += L(msgX, hy, cwX, cwY - 8, '#8a939b', 1) + T(msgX + 8, (hy + cwY) / 2, '드로퍼', 'tiny dim');
-  // 곡선당김금구 (전차선을 바깥쪽으로)
-  const armBase = I ? poleX + s * 48 : tip;
-  const armY = cwY - 30;
-  h += PART('stay', 'bracket', L(poleX + s * 48, dyB, poleX + s * 48, armY, C.o, 2) + (I ? '' : L(tip, hy + 4, tip, armY, C.o, 2)));
-  h += PART('steadyIO', 'steady', L(I ? poleX + s * 48 : tip, armY, cwX, cwY - 4, C.y, 3));
-  h += `<circle cx="${cwX}" cy="${cwY}" r="6" style="fill:${C.b};stroke:${C.b}"/>` + T(cwX + 12, cwY + 22, '전차선', 'tiny');
-  h += T(I ? (poleX + cwX) / 2 + 10 : (tip + cwX) / 2 + 30, armY - 12, '곡선당김금구', 'tiny yel', 'middle');
-  // 힘 방향: 항상 곡선 바깥쪽(오른쪽)으로 당김
-  h += P(`M${cwX} ${cwY + 46} H${cwX + 70} M${cwX + 60} ${cwY + 38} L${cwX + 70} ${cwY + 46} L${cwX + 60} ${cwY + 54}`, C.r, 2) + T(cwX - 10, cwY + 70, I ? '당김 (전주 쪽으로)' : '밀어냄 (전주 반대쪽으로)', 'tiny', 'end', `style="fill:${C.r}"`);
-  h += DIM(trackC, cwY + 90, cwX, cwY + 90, '', 1) + T(cwX + 8, cwY + 112, '편위 200mm (바깥쪽 · 과장)', 'tiny');
-  h += DIM(I ? x0 + 120 : x0 + 690, cwY, I ? x0 + 120 : x0 + 690, railY - 14, '전차선 높이', I ? -1 : 1);
+  // 궤도 (캔트: 바깥쪽 높게) · 침목 · 도상
+  h += P(`M${trackC - 110} ${railY + 22} L${trackC + 110} ${railY + 10} L${trackC + 140} ${railY + 40} L${trackC - 140} ${railY + 52} Z`, '#3a3f45', 1, 'fill:rgba(255,255,255,.03)');
+  h += P(`M${trackC - 80} ${railY + 6} L${trackC + 80} ${railY - 4}`, '#5b636b', 7) + `<rect class="rail" x="${trackC - 46}" y="${railY - 10}" width="10" height="10"/><rect class="rail" x="${trackC + 36}" y="${railY - 15}" width="10" height="10"/>`;
+  h += L(trackC, railY - 20, trackC, y0 + 70, '#3a3f45', 1, 'stroke-dasharray:6 6') + T(trackC, railY + 76, '궤도 중심', 'tiny dim', 'middle');
+  h += T(x0 + 10, railY + 76, '← 곡선 안쪽', 'tiny dim') + T(x0 + 660, railY + 76, '곡선 바깥쪽 →', 'tiny dim', 'end');
+  // 전주 (H형강주: 플랜지 2줄 + 웨브 · 기초)
+  const pw = 14;
+  h += PART('bpole', 'pole', R(poleX - pw, y0 + 50, pw * 2, railY + 20 - y0 - 50, '#8a939b', 'rgba(255,255,255,.03)') + L(poleX, y0 + 50, poleX, railY + 20, '#5b636b', 1) + R(poleX - 34, railY + 20, 68, 26, '#5b636b', 'rgba(255,255,255,.04)'));
+  h += T(poleX, railY + 100, I ? '전주 · H형강주 (곡선 바깥쪽)' : '전주 · H형강주 (곡선 안쪽)', 'lbl', 'middle');
+  // 힌지 금구 (상 · 하)
+  const hx = poleX + s * pw;
+  [hU, hL].forEach(y => h += PART('hinge' + y, 'bracket', R(hx + (s > 0 ? 0 : -16), y - 10, 16, 20, C.o, 'rgba(255,166,77,.15)') + `<circle cx="${hx + s * 8}" cy="${y}" r="4" ${st(C.o, 1.4)}/>`));
+  h += T(hx + s * 34, hU - 34, '힌지 (회전)', 'tiny', 'middle');
+  // 장간애자 (갓 8개 + 양끝 금구)
+  const insL = (x, y) => { let r = L(x, y, x + s * 92, y, '#c9a24a', 2); for (let i = 0; i < 8; i++) r += `<ellipse cx="${x + s * (12 + i * 10)}" cy="${y}" rx="3" ry="${i % 2 ? 6 : 9}" ${st('#c9a24a', 1.3)}/>`; return r + R(x + s * 92 - (s > 0 ? 0 : 8), y - 5, 8, 10, '#c9a24a'); };
+  h += PART('ins1', 'ins', insL(hx + s * 16, hU)) + PART('ins2', 'ins', insL(hx + s * 16, hL));
+  h += T(hx + s * 62, hU - 14, '장간애자', 'tiny yel', 'middle') + T(hx + s * 62, hL - 14, '장간애자', 'tiny yel', 'middle');
+  // 수평파이프 / 경사파이프
+  const pS = hx + s * 112;                                      // 파이프 시작
+  const jn = msgX + s * 40;                                     // 경사파이프가 수평파이프와 만나는 점
+  const tip = I ? trackC - 120 : cwX + 120;                      // 브래킷 끝
+  h += PART('hpipe', 'bracket', L(pS, hU, tip, hU, C.o, 5) + L(pS, hU, tip, hU, '#000', 1.5));
+  h += T(I ? (tip + msgX) / 2 - 10 : (tip + jn) / 2 + 14, hU - 12, '수평 파이프', 'tiny', 'middle');
+  h += PART('dpipe', 'bracket', L(pS, hL, jn, hU + 4, C.o, 5) + L(pS, hL, jn, hU + 4, '#000', 1.5));
+  h += T(pS + (jn - pS) * 0.32 + s * 4, hL - (hL - hU) * 0.32 + 42, '경사 파이프', 'tiny', I ? 'start' : 'end');
+  h += R(jn - 9, hU - 8, 18, 16, C.o, 'rgba(255,166,77,.25)') + T(jn, hU + 30, '연결금구', 'tiny dim', 'middle');
+  // 조가선 지지금구 (새들) + 조가선
+  h += PART('msup', 'bracket', P(`M${msgX - 16} ${hU - 4} V${hU - 20} Q${msgX} ${hU - 34} ${msgX + 16} ${hU - 20} V${hU - 4}`, C.o, 2));
+  h += `<circle cx="${msgX}" cy="${hU - 22}" r="6" ${st(C.w, 2.2)}/>` + T(msgX, hU - 42, '조가선 · 지지금구', 'tiny', 'middle');
+  // 드로퍼
+  h += L(msgX, hU - 16, cwX, cwY - 8, '#8a939b', 1.2, 'stroke-dasharray:3 3') + T(msgX - 8, (hU + cwY) / 2 + 20, '드로퍼', 'tiny dim', 'end');
+  // 곡선당김 지지 파이프 (경사파이프 → 바깥쪽) + 곡선당김금구 (→ 전차선)
+  const regY = hL + 26;
+  const fx = pS + (jn - pS) * 0.22, fy = hL - (hL - hU) * 0.22;
+  const regFrom = I ? fx : cwX + 20;
+  const regTo = I ? cwX + 80 : cwX + 110;
+  h += PART('stay', 'bracket', I ? L(fx, fy, fx, regY, C.o, 3) : L(tip - 6, hU, tip - 6, regY, C.o, 3));     // 곡선당김 지지 파이프를 매다는 지지
+  h += PART('regp', 'steady', L(Math.min(regFrom, regTo), regY, Math.max(regFrom, regTo), regY, C.o, 3)) + T(I ? Math.max(regFrom, regTo) + 10 : tip + 6, regY + 4, '곡선당김 지지 파이프', 'tiny');
+  const armBase = I ? regTo : regTo - 10;
+  h += PART('steadyIO', 'steady', L(armBase, regY + 2, cwX + 6, cwY - 6, C.y, 4) + R(cwX - 6, cwY - 12, 18, 10, C.y, 'rgba(255,207,90,.3)'));
+  h += T(armBase + 6, regY + 34, '곡선당김금구', 'tiny yel');
+  h += `<circle cx="${cwX}" cy="${cwY}" r="6" style="fill:${C.b};stroke:${C.b}"/>` + T(cwX - 12, cwY + 22, '전차선 · 클램프', 'tiny', 'end');
+  // 힘 방향: 항상 곡선 바깥쪽(오른쪽)
+  h += P(`M${cwX + 14} ${cwY + 34} H${cwX + 84} M${cwX + 74} ${cwY + 26} L${cwX + 84} ${cwY + 34} L${cwX + 74} ${cwY + 42}`, C.r, 2.2) + T(cwX + 92, cwY + 38, I ? '전주 쪽으로 당김' : '전주 반대쪽으로 밀어 냄', 'tiny', 'start', `style="fill:${C.r}"`);
+  h += DIM(trackC, cwY + 70, cwX, cwY + 70, '', 1) + T(cwX + 8, cwY + 92, '편위 200mm (과장)', 'tiny');
+  const dx = I ? x0 + 30 : x0 + 700, ds = I ? 1 : -1;
+  h += DIM(dx, cwY, dx, railY - 8, '전차선 높이 5,200mm', ds) + DIM(dx, hU - 22, dx, cwY, '가고 960', ds);
   return h;
 }
 SC.bracket = {
@@ -329,15 +347,40 @@ function geoEnc() {
 }
 function geoCross() {
   let h = T(40, 36, '건널선장치 — 분기 개소에서 두 전차선을 교차 (위에서 본 모습)', 'ttl');
-  h += L(60, 400, 1000, 400, '#5b636b', 2) + L(60, 460, 1000, 460, '#5b636b', 2) + P('M300 460 Q600 450 1000 250', '#5b636b', 2) + P('M300 400 Q600 390 1000 190', '#5b636b', 2);
-  h += T(70, 390, '본선', 'tiny dim') + T(1000, 180, '측선 · 분기선', 'tiny dim', 'end');
-  h += PART('xmain', 'cat', P('M60 436 L400 424 L1000 436', C.b, 2.4)) + PART('xside', 'cat', P('M300 420 Q600 410 1000 214', C.p, 2.4));
-  h += PART('xfit', 'cross', R(540, 404, 90, 28, C.y, 'rgba(255,207,90,.15)')) + T(585, 470, '교차금구', 'tiny yel', 'middle');
-  h += PART('xeq', 'cross', P('M560 430 q10 30 40 0', C.o, 2)) + T(620, 500, '균압선 (전기적으로 연결)', 'tiny', 'middle');
-  h += T(140, 520, '본선 전차선(파랑) 아래 · 측선 전차선(보라) 위', 'tiny');
-  h += NOTE(1040, 80, 520, ['교차하는 두 전차선의 레일 면상 높이를 같게 유지', '→ 팬터그래프가 끼이지 않고 통과', '2조 커티너리를 교차금구 1개로 기계적 연결', '균압선으로 조가선 · 전차선 일괄 전기 연결', '운전 빈도가 높은 본선을 하부로 시설'], '건널선장치');
-  h += T(1040, 330, '교차금구 표준 길이', 'lbl b');
-  [['12번 분기 이하', '1,400mm'], ['15번 분기 이상', '1,800mm']].forEach(([a, b], i) => { const y = 364 + i * 34; h += R(1040, y - 22, 520, 30, '#2a2e33') + T(1054, y - 2, a, 'tiny') + T(1546, y - 2, b, 'tiny yel', 'end'); });
+  // 궤도: 본선(y=330) · 분기선 (곡선 후 직선) — 레일 2줄 + 침목
+  const yM = 330, sideY = x => (x < 260 ? yM : x < 640 ? yM - (x - 260) ** 2 / 1300 : yM - 111 - (x - 640) * 0.585);
+  const track = (f, xa, xb, id) => { let a = '', b = '', t = ''; for (let x = xa; x <= xb; x += 6) { const y = f(x), y2 = f(x + 1), k = Math.atan2(y2 - y, 1), nx = -Math.sin(k), ny = Math.cos(k); a += (x === xa ? 'M' : 'L') + (x + nx * 14).toFixed(1) + ' ' + (y + ny * 14).toFixed(1); b += (x === xa ? 'M' : 'L') + (x - nx * 14).toFixed(1) + ' ' + (y - ny * 14).toFixed(1); if ((x - xa) % 18 === 0) t += `M${(x + nx * 22).toFixed(1)} ${(y + ny * 22).toFixed(1)} L${(x - nx * 22).toFixed(1)} ${(y - ny * 22).toFixed(1)}`; } return P(t, '#2a2e33', 3) + P(a, '#6b747e', 1.6) + P(b, '#6b747e', 1.6); };
+  h += track(() => yM, 60, 1000) + track(sideY, 260, 860);
+  h += T(70, yM + 50, '본선', 'tiny dim') + T(860, sideY(860) - 30, '측선 · 분기선', 'tiny dim', 'end') + T(420, yM + 50, '분기기 (12번)', 'tiny dim');
+  // 전주 + 브래킷 (위에서 보면 선)
+  [[120, yM + 90], [470, yM + 90], [820, yM + 90]].forEach(([x, y], i) => h += `<rect x="${x - 7}" y="${y - 7}" width="14" height="14" style="fill:#2a2e33;stroke:#8a939b"/>` + L(x, y, x, yM - 4, C.o, 1.4));
+  [[640, yM - 200], [860, yM - 240]].forEach(([x, y]) => h += `<rect x="${x - 7}" y="${y - 7}" width="14" height="14" style="fill:#2a2e33;stroke:#8a939b"/>` + L(x, y, x, sideY(x) + 4, C.o, 1.4));
+  // 본선 커티너리: 조가선(흰) · 전차선(파랑, 지그재그)
+  h += PART('xmmsg', 'msg', P(`M60 ${yM - 3} H1000`, C.w, 1.2)) + PART('xmain', 'cat', P(`M60 ${yM + 8} L120 ${yM + 10} L470 ${yM - 10} L820 ${yM + 10} L1000 ${yM}`, C.b, 2.6));
+  // 분기선 커티너리: 본선 위를 비스듬히 지나 교차
+  let sm = '', sc = ''; for (let x = 180; x <= 860; x += 10) { const y = sideY(x) - (x < 300 ? (300 - x) * 0.25 : 0); sm += (x === 180 ? 'M' : 'L') + x + ' ' + (y - 3).toFixed(1); sc += (x === 180 ? 'M' : 'L') + x + ' ' + (y + 6 - (x > 600 ? 0 : 0)).toFixed(1); }
+  h += PART('xsmsg', 'msg', P(sm, '#d6d0ff', 1.2)) + PART('xside', 'cat', P(sc, C.p, 2.6));
+  // 교차점: 교차금구 · 균압선 · 조가선 보호커버
+  const xc = 330, yc = yM + 2;
+  h += PART('xfit', 'cross', R(xc - 40, yc - 10, 80, 20, C.y, 'rgba(255,207,90,.2)') + L(xc - 40, yc, xc + 40, yc, C.y, 1));
+  h += PART('xeq', 'cross', P(`M${xc - 70} ${yM - 3} q-6 -12 0 -26 M${xc + 64} ${yM + 6} q10 -14 2 -30`, C.o, 2.2));
+  h += PART('xcov', 'cross', R(xc - 110, yM - 9, 30, 12, '#c9c9c9', 'rgba(255,255,255,.1)'));
+  h += LEAD(xc, yc + 60, xc, yc + 10) + T(xc, yc + 76, '교차금구', 'tiny yel', 'middle');
+  h += LEAD(xc + 140, yM - 70, xc + 66, yM - 20) + T(xc + 146, yM - 72, '균압선', 'tiny', 'start', `style="fill:${C.o}"`);
+  h += LEAD(xc - 160, yM - 60, xc - 96, yM - 10) + T(xc - 166, yM - 62, '조가선 보호커버', 'tiny', 'end');
+  h += T(80, 150, '본선 전차선(파랑) = 아래 · 측선 전차선(보라) = 위', 'tiny') + T(80, 172, '흰 선 = 조가선 · 주황 = 가동브래킷', 'tiny dim');
+  // 오른쪽: 교차 부분 측면 확대도
+  const X = 1040, Y = 470; h += `<line class="sep" x1="1020" y1="430" x2="1580" y2="430"/>` + T(X, Y - 12, '교차 부분 측면 확대', 'lbl b');
+  h += P(`M${X} ${Y + 40} H${X + 520}`, C.w, 1.4) + T(X + 4, Y + 34, '본선 조가선', 'tiny dim');
+  h += P(`M${X} ${Y + 30} Q${X + 260} ${Y + 70} ${X + 520} ${Y + 20}`, '#d6d0ff', 1.4) + T(X + 520, Y + 14, '측선 조가선', 'tiny dim', 'end');
+  h += P(`M${X} ${Y + 180} H${X + 520}`, C.b, 3) + T(X + 4, Y + 200, '본선 전차선 (아래)', 'tiny');
+  h += P(`M${X + 60} ${Y + 172} Q${X + 260} ${Y + 168} ${X + 460} ${Y + 172}`, C.p, 3) + T(X + 460, Y + 160, '측선 전차선 (위)', 'tiny', 'end', `style="fill:${C.p}"`);
+  for (let k = 1; k < 8; k++) { const x = X + k * 65; h += L(x, Y + 40, x, Y + 180, '#5b636b', 1, 'stroke-dasharray:3 3'); }
+  h += R(X + 210, Y + 164, 100, 22, C.y, 'rgba(255,207,90,.2)') + T(X + 260, Y + 222, '교차금구: 두 전차선을 같은 높이로 묶음', 'tiny yel', 'middle');
+  h += P(`M${X + 150} ${Y + 40} q-14 70 0 140 M${X + 380} ${Y + 52} q14 60 0 128`, C.o, 2) + T(X + 400, Y + 120, '균압선', 'tiny', 'start', `style="fill:${C.o}"`);
+  h += NOTE(1040, 60, 520, ['교차하는 두 전차선의 레일 면상 높이를 같게 유지', '→ 팬터그래프가 끼이지 않고 통과', '2조 커티너리를 교차금구 1개로 기계적 연결', '균압선으로 조가선 · 전차선 일괄 전기 연결', '운전 빈도가 높은 본선을 하부로 시설'], '건널선장치');
+  h += T(1040, 300, '교차금구 표준 길이', 'lbl b');
+  [['12번 분기 이하', '1,400mm'], ['15번 분기 이상', '1,800mm']].forEach(([a, b], i) => { const y = 334 + i * 34; h += R(1040, y - 22, 520, 30, '#2a2e33') + T(1054, y - 2, a, 'tiny') + T(1546, y - 2, b, 'tiny yel', 'end'); });
   return h;
 }
 SC.ocsgeo = {
@@ -349,13 +392,18 @@ SC.ocsgeo = {
 /* =========================================================
    5. 구분장치 · 절연구간 구조
    ========================================================= */
-function cat2(x0, x1, y, c, up, id) {
-  // 한쪽 커티너리 (조가선+전차선), up: 끝을 들어 올리는 쪽 'L'|'R'|''
-  const my = y - 110; let h = '';
-  let cw = `M${x0} ${y} H${x1}`;
-  if (up === 'R') cw = `M${x0} ${y} H${x1 - 120} L${x1} ${y - 70}`;
-  if (up === 'L') cw = `M${x0} ${y - 70} L${x0 + 120} ${y + 6} H${x1}`;
-  h += PART(id, 'section', P(`M${x0} ${my} Q${(x0 + x1) / 2} ${my + 60} ${x1} ${my}`, c, 1.6) + P(cw, c, 2.6));
+function cat2(x0, x1, y, c, up, id, anchor) {
+  // 한쪽 커티너리 (조가선 + 드로퍼 + 전차선), up: 끝을 들어 올리는 쪽 'L' | 'R' | 'LR'
+  const my = y - 110; let h = '', dr = '';
+  const cwY = x => { if (up.includes('R') && x > x1 - 120) return y - 70 * (x - (x1 - 120)) / 120; if (up.includes('L') && x < x0 + 120) return y - 70 * ((x0 + 120) - x) / 120; return y; };
+  let cw = ''; for (let x = x0; x <= x1; x += 10) cw += (x === x0 ? 'M' : 'L') + x + ' ' + cwY(x).toFixed(1);
+  for (let x = x0 + 30; x < x1 - 10; x += 40) { const t = (x - x0) / (x1 - x0), m = my + 120 * t * (1 - t); dr += `M${x} ${m.toFixed(1)} V${(cwY(x) - 2).toFixed(1)}`; }
+  h += PART(id, 'section', P(`M${x0} ${my} Q${(x0 + x1) / 2} ${my + 60} ${x1} ${my}`, c, 1.6) + P(dr, '#8a939b', 1) + P(cw, c, 2.6));
+  if (anchor) { // 인류: 들어 올린 끝을 다음 전주로 끌어당겨 고정 + 장력조정장치
+    const [ax, side] = anchor, ex = side > 0 ? x1 : x0, ey = cwY(ex);
+    h += PART(id + 'a', 'section', L(ex, ey, ax, my + 30, c, 1.4, 'stroke-dasharray:6 4') + L(ex, my, ax, my + 10, c, 1.2, 'stroke-dasharray:6 4') + INS(ax - side * 30, my + 14, 3, true)
+      + L(ax, my + 20, ax + side * 22, my + 20, '#8a939b', 1.4) + L(ax + side * 22, my + 20, ax + side * 22, my + 130, '#8a939b', 1) + R(ax + side * 22 - 9, my + 130, 18, 40, '#8a939b', 'rgba(255,255,255,.08)')) + T(ax + side * 40, my + 160, '인류 · 장력조정장치', 'tiny dim', side > 0 ? 'start' : 'end');
+  }
   return h;
 }
 const SECT = {
@@ -375,18 +423,31 @@ SC.ocssec = {
     [200, 600, 1000, 1400].forEach((x, i) => h += POLE(x, 150, 560, 'sp' + i));
     if (s === 'as' || s === 'aj') {
       const a = C.y, b = s === 'as' ? C.g : C.y;
-      h += cat2(40, 1000, y, a, 'R', 'secL') + cat2(600, 1560, y + 0, b, 'L', 'secR');
+      h += cat2(40, 1000, y, a, 'R', 'secL', [1400, 1]) + cat2(600, 1560, y + 0, b, 'L', 'secR', [200, -1]);
+      // 위에서 본 평행 부분
+      const X = 1100, Y = 400; h += R(X, Y, 460, 145, '#2a2e33', 'rgba(0,0,0,.75)') + T(X + 14, Y + 22, '위에서 본 평행 부분', 'lbl b');
+      h += P(`M${X + 20} ${Y + 80} H${X + 330} L${X + 440} ${Y + 64}`, a, 2.4) + P(`M${X + 20} ${Y + 112} L${X + 130} ${Y + 96} H${X + 440}`, b, 2.4);
+      h += DIM(X + 230, Y + 80, X + 230, Y + 96, s === 'as' ? '약 300mm 이격 (공기 절연)' : '같은 전원 · 연결선', 1) + T(X + 20, Y + 134, '팬터그래프는 두 선을 동시에 밟고 넘어감', 'tiny dim');
       h += R(600, y - 90, 400, 120, '#3a3f45', 'none', 'stroke-dasharray:5 5') + T(800, y - 100, '평행 부분 (오버랩)', 'tiny', 'middle');
       h += T(240, y + 34, s === 'as' ? 'A 급전 구간' : '같은 급전 구간', 'tiny', 'start', `style="fill:${a}"`) + T(1340, y + 34, s === 'as' ? 'B 급전 구간' : '같은 급전 구간', 'tiny', 'start', `style="fill:${b}"`);
       if (s === 'aj') h += PART('jumper', 'section', P(`M700 ${y} q40 60 80 0`, C.o, 2.4)) + T(740, y + 60, '연결선 (전기적으로 이어 줌)', 'tiny', 'middle');
       else h += T(800, y + 60, '공기 간격만으로 절연 (전기적으로 분리)', 'tiny yel', 'middle');
     } else if (s === 'aa' || s === 'ad') {
       const ac = s === 'aa', x0 = ac ? 600 : 360, x1 = ac ? 1000 : 1240;
+      const my = y - 110; let dr = ''; for (let x = 60; x < 1560; x += 40) { if (x > x0 - 10 && x < x1 + 10) continue; const k = ((x - 40) % 400) / 400; dr += `M${x} ${(my + 60 * k * (1 - k)).toFixed(1)} V${y - 2}`; }
+      let mg = ''; for (let x = 40; x <= 1560; x += 10) { const k = ((x - 40) % 400) / 400; mg += (x === 40 ? 'M' : 'L') + x + ' ' + (my + 60 * k * (1 - k)).toFixed(1); }
+      h += P(mg, '#c9c9c9', 1.4) + P(dr, '#8a939b', 1) + INS(x0 - 4, my + 10, 3, true) + INS(x1 - 14, my + 10, 3, true) + T(x0, my - 14, '조가선에도 애자 삽입', 'tiny dim', 'middle');
       h += PART('secL', 'section', L(40, y, x0, y, C.y, 2.6)) + PART('secR', 'section', L(x1, y, 1560, y, ac ? C.g : C.b, 2.6));
+      // FRP 절연체 확대
+      const X = 1100, Y = 400; h += R(X, Y, 460, 145, '#2a2e33', 'rgba(0,0,0,.75)') + T(X + 14, Y + 22, 'FRP 절연체 1개 확대 (2m)', 'lbl b');
+      h += L(X + 20, Y + 90, X + 80, Y + 90, ac ? C.y : C.y, 3) + R(X + 80, Y + 80, 20, 20, '#8a939b', 'rgba(255,255,255,.1)') + R(X + 100, Y + 84, 260, 12, '#c9a24a', 'rgba(201,162,74,.3)') + R(X + 360, Y + 80, 20, 20, '#8a939b', 'rgba(255,255,255,.1)') + L(X + 380, Y + 90, X + 440, Y + 90, ac ? C.g : C.d, 3);
+      for (let i = 0; i < 9; i++) h += `<ellipse cx="${X + 120 + i * 28}" cy="${Y + 90}" rx="3" ry="13" ${st('#c9a24a', 1.2)}/>`;
+      h += P(`M${X + 82} ${Y + 78} q30 -30 60 -26 M${X + 378} ${Y + 78} q-30 -30 -60 -26`, C.o, 1.6) + T(X + 230, Y + 50, '아크혼', 'tiny', 'middle', `style="fill:${C.o}"`);
+      h += P(`M${X + 100} ${Y + 104} H${X + 360}`, '#8a939b', 2) + T(X + 230, Y + 124, '아래면 활주판: 팬터그래프가 미끄러지듯 통과', 'tiny dim', 'middle');
       const frp = (a, b) => { let r = ''; for (let i = 0; i < 11; i++) { const x = a + (b - a) * i / 11; r += R(x + 1, y - 6, (b - a) / 11 - 2, 12, '#c9a24a', 'rgba(201,162,74,.25)'); } return r; };
       if (ac) { h += PART('frp', 'neutral', frp(x0, x1)) + DIM(x0, y + 60, x1, y + 60, '22m = 2m FRP × 11', -1); h += T(200, y - 24, 'M상 (AC 25kV)', 'tiny yel') + T(1200, y - 24, 'T상 (AC 25kV)', 'tiny', 'start', `style="fill:${C.g}"`); }
       else { const a1 = x0 + (x1 - x0) / 3, a2 = x0 + 2 * (x1 - x0) / 3; h += PART('frp', 'acdc', frp(x0, a1) + frp(a2, x1)) + PART('dead', 'acdc', L(a1, y, a2, y, C.d, 2.6, 'stroke-dasharray:6 4'));
-        h += DIM(x0, y + 60, a1, y + 60, '22m FRP', -1) + DIM(a1, y + 60, a2, y + 60, '22m 무가압 전차선', -1) + DIM(a2, y + 60, x1, y + 60, '22m FRP', -1) + DIM(x0, y + 120, x1, y + 120, '합계 66m', -1);
+        h += DIM(x0, y + 60, a1, y + 60, '22m FRP', -1) + DIM(a1, y + 60, a2, y + 60, '22m 무가압 전차선', -1) + DIM(a2, y + 60, x1, y + 60, '22m FRP', -1) + DIM(x0, y + 96, x1, y + 96, '합계 66m', -1);
         h += T(100, y - 24, 'AC 25kV (코레일)', 'tiny yel') + T(1300, y - 24, 'DC 1,500V (도시철도)', 'tiny', 'start', `style="fill:${C.b}"`); }
     } else {
       h += cat2(40, 560, y, C.y, 'R', 'secL') + cat2(420, 1180, y, C.d, 'LR', 'secM') + cat2(1040, 1560, y, C.g, 'L', 'secR');
@@ -423,9 +484,9 @@ const NEW = [
     ] },
   { id: 'bracket', tab: 'elec', ic: 'BRK', name: '가동브래킷 I형 · O형', scene: 'bracket', ctl: ['ov_brk'], pins: [],
     steps: [
-      { set: { brk: 'I' }, cam: 'front', cap: '<b>가동브래킷</b>은 조가선 · 전차선이 온도에 따라 늘고 줄 때 함께 움직이도록 돌 수 있게 만든 지지대입니다. <b>장간애자</b>로 전주와 절연합니다.', at: 'hpipe', focus: ['hpipe', 'dpipe', 'ins1', 'ins2'] },
-      { set: { brk: 'I' }, cam: 'front', cap: '<b>I형(In Type)</b>: 곡선 <b>바깥쪽</b>에 전주를 세우고 <b>곡선당김금구</b>를 전주 쪽에 달아 전차선을 바깥쪽으로 당깁니다.', at: 'steadyIO', focus: ['steadyIO', 'bpole'] },
-      { set: { brk: 'O' }, cam: 'front', cap: '<b>O형(Out Type)</b>: 곡선 <b>안쪽</b>에 전주를 세우고 곡선당김금구를 전주 <b>반대쪽</b>에 달아, 브래킷 끝에서 전차선을 바깥쪽으로 밀어 냅니다.', at: 'steadyIO', focus: ['steadyIO', 'bpole'] },
+      { set: { brk: 'I' }, cam: 'front', cap: '<b>가동브래킷</b>은 조가선 · 전차선이 온도에 따라 늘고 줄 때 함께 움직이도록 돌 수 있게 만든 지지대입니다. <b>장간애자</b>로 전주와 절연합니다.', at: 'hpipe', focus: ['hpipe', 'dpipe', 'ins1', 'ins2', 'msup'] },
+      { set: { brk: 'I' }, cam: 'front', cap: '<b>I형(In Type)</b>: 곡선 <b>바깥쪽</b>에 전주를 세우고 <b>곡선당김금구</b>를 전주 쪽에 달아 전차선을 바깥쪽으로 당깁니다.', at: 'steadyIO', focus: ['steadyIO', 'regp', 'bpole'] },
+      { set: { brk: 'O' }, cam: 'front', cap: '<b>O형(Out Type)</b>: 곡선 <b>안쪽</b>에 전주를 세우고 곡선당김금구를 전주 <b>반대쪽</b>에 달아, 브래킷 끝에서 전차선을 바깥쪽으로 밀어 냅니다.', at: 'steadyIO', focus: ['steadyIO', 'regp', 'stay', 'bpole'] },
       { cam: 'top', cap: '위에서 보면 전차선은 경간마다 직선이라 곡선 안쪽으로 쏠리려 합니다. 그래서 두 형식 모두 지지점에서 <b>바깥쪽</b>으로 잡아 편위를 지킵니다.', at: 'cwtop', focus: ['cwtop'] },
       { cam: 'full', set: { brk: 'I' }, cap: '아래 버튼으로 <b>I형 · O형</b>을 바꿔 전주 위치와 곡선당김금구 방향을 비교해 보세요.', at: 'steadyIO', focus: [] },
     ] },
@@ -436,6 +497,7 @@ const NEW = [
       { set: { rb: 'rbar' }, cam: 'sec', cap: '<b>R-bar</b>: 교류 25kV 지하 구간(과천 · 분당 · 신분당선). R자 bar의 턱 사이에 전차선을 <b>가선 도르래로 끼워</b> 넣습니다.', at: 'rbsec', focus: ['rbsec', 'rbcw'] },
       { set: { rb: 'rbar' }, cap: 'R-bar는 <b>2,214㎟ · 1본 12m</b>, 접속금구로 잇고 <b>R-bar 브래킷</b>이 <b>10m 간격</b>으로 받칩니다. T-bar의 2배 간격이라 시공비가 줄어듭니다.', at: 'rbrk', focus: ['rbrk'] },
       { cam: 'side', cap: '긴 강체는 온도에 따라 늘어나므로 <b>400~600m마다 신축장치</b>(최대 500mm)를 두고, 절연구분장치는 bar 끝을 <b>약 70mm 위로 구부린</b> 2중 에어섹션입니다.', at: 'exp', focus: ['exp', 'rbsec2'] },
+      { cam: 'full', cap: '정리: <b>T-bar</b>는 직류 · 5m 지지 · 용접, <b>R-bar</b>는 교류 · 10m 지지 · 접속금구입니다. 아래 버튼으로 두 방식을 바꿔 보고, <b>3D로 돌려보기</b>로 구조를 확인해 보세요.', at: 'barside', focus: [] },
     ] },
   { id: 'ocsgeo', tab: 'elec', ic: 'GEO', name: '전차선 높이 · 편위 · 기울기', scene: 'ocsgeo', ctl: ['ov_geo'], pins: [],
     steps: [
@@ -445,7 +507,7 @@ const NEW = [
       { set: { geo: 'curve' }, cap: '<b>곡선</b>: R 1,600m 미만은 지지점에서 <b>바깥쪽 200mm</b>, 경간 중앙은 <b>150mm</b>. 반경이 작을수록 <b>경간을 짧게</b> 합니다(R 300 이하 20m).', at: 'cwc', focus: ['cwc'] },
       { set: { geo: 'grade' }, cap: '<b>기울기</b>: 구름다리 밑처럼 높이가 바뀌는 곳은 천천히 바꿉니다. 150km/h 이상 1/1,000, 미만 3/1,000, 측선 15/1,000, 지하 강체 1/1,000 이하.', at: 'cwg', focus: ['cwg'] },
       { set: { geo: 'enc' }, cap: '<b>가고</b>: 지지점에서 조가선 ~ 전차선 간격. 표준 <b>960mm</b>, 낮은 구조물 밑은 710 · 500 · 180mm, 고속철도는 1,400mm 이상입니다.', at: 'gmsg', focus: ['gmsg', 'gcw'] },
-      { set: { geo: 'cross' }, cap: '<b>건널선장치</b>: 분기 개소에서 두 전차선을 <b>교차금구</b>로 묶고 <b>균압선</b>으로 연결해 높이를 같게 합니다. 본선을 아래에 둡니다.', at: 'xfit', focus: ['xfit', 'xeq'] },
+      { set: { geo: 'cross' }, cap: '<b>건널선장치</b>: 분기 개소에서 두 전차선을 <b>교차금구</b>로 묶고 <b>균압선</b>으로 연결해 높이를 같게 합니다. 본선을 아래에 둡니다.', at: 'xfit', focus: ['xfit', 'xeq', 'xcov'] },
     ] },
   { id: 'ocssec', tab: 'elec', ic: 'SEC', name: '구분장치 · 절연구간 구조', scene: 'ocssec', ctl: ['ov_sec'], pins: [],
     steps: [

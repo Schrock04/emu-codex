@@ -1061,6 +1061,330 @@ MODELS.ats3d = ['운전 보안장치 (ATS · ATC · ATP)', buildAts];
 MODELS.tcirc = ['궤도회로 · 폐색 (2폐색)', buildTcirc];
 MODELS.derail = ['탈선계수 (윤축 · 레일)', buildDerail];
 MODELS.tkind = ['분기기 종류', buildKind];
+
+/* ===================== 전차선로 설비 3D (도시철도 시스템 일반 7.2) ===================== */
+const ST = () => window.__S || {};
+Object.assign(CAT_OF, { third: 'elec', rbrk: 'elec', section: 'elec', cross: 'elec', neutral: 'elec', acdc: 'elec', hasu: 'elec' });
+/* 설비 설명용 차량: 차체 · 팬터그래프만 (차량 기기 라벨 · 색 제거) */
+function CAR_LITE() {
+  const n0 = CUR.segs.length, l0 = CUR.labels.length, f0 = CUR.flows.length;
+  build('Mp', { keep: true, noTrack: true });
+  for (let i = n0; i < CUR.segs.length; i++) { const k = CUR.segs[i][2]; if (typeof k === 'string' && k.startsWith('eq:') && !/pan/i.test(k)) CUR.segs[i][2] = 'body'; }
+  const keep = CUR.labels.splice(l0).filter(l => /pan/i.test(l.id) || l.part === 'pan'); CUR.labels.push(...keep); CUR.flows.length = f0;
+}
+/* 단면(y,z) 압출: x0~x1, step마다 단면, 꼭짓점마다 길이 방향 선 */
+function EXTR(prof, x0, x1, step, k, w = 1, yo = 0, zo = 0) {
+  for (let x = x0; x <= x1 + 1e-6; x += step) poly(prof.map(([y, z]) => [x, y + yo, z + zo]), k, w, true);
+  prof.forEach(([y, z]) => ln([x0, y + yo, z + zo], [x1, y + yo, z + zo], k, w));
+}
+/* 커티너리 한 경간: 지지점 a,b = {x,yM,yC} — 조가선 처짐 · 드로퍼 · 전차선 (보조 조가선 옵션) */
+function SPAN3(a, b, o = {}) {
+  const hC = o.hC ?? 5.2, hM = hC + (o.enc ?? 0.96), N = 24, sag = o.sag ?? 0.75, k = o.k || 'eq:msg', kc = o.kc || 'wire', w = o.w || 1.3, wc = o.wc || 1.6;
+  const msg = [], cw = [], aux = [];
+  for (let i = 0; i <= N; i++) { const t = i / N, x = a.x + (b.x - a.x) * t; msg.push([x, a.yM + (b.yM - a.yM) * t, hM - 4 * sag * t * (1 - t)]); cw.push([x, a.yC + (b.yC - a.yC) * t, hC]); if (o.aux) aux.push([x, a.yC + (b.yC - a.yC) * t, hC + 0.45 - 4 * 0.12 * t * (1 - t)]); }
+  poly(msg, k, w); poly(cw, kc, wc); if (o.aux) poly(aux, o.ka || 'eq:aux', 1.2);
+  const nd = o.nd || 7;
+  for (let j = 1; j <= nd; j++) { const i = Math.round(N * j / (nd + 1)); if (o.aux) { ln(msg[i], aux[i], o.kd || 'eq:dropper', 1); } else ln(msg[i], cw[i], o.kd || 'eq:dropper', 1); box(cw[i][0] - .03, cw[i][0] + .03, cw[i][1] - .03, cw[i][1] + .03, hC, hC + .05, o.kd || 'eq:dropper'); }
+  if (o.aux) for (let j = 1; j <= nd * 2; j++) { const i = Math.round(N * j / (nd * 2 + 1)); ln(aux[i], cw[i], o.kd || 'eq:dropper', 1); }
+  return { msg, cw, aux };
+}
+/* 간단 전주 + 가동브래킷 (직선 구간용) */
+function POLE3(px, py, id, h = 8.6) {
+  for (let z = 0; z <= h; z += 1.5) circ(px, py, z, 0.18 - z * 0.007, 'z', 'eq:' + id, 12);
+  [[0.18, 0], [-0.18, 0], [0, 0.18], [0, -0.18]].forEach(([a, b]) => ln([px + a, py + b, 0], [px + a * 0.65, py + b * 0.65, h], 'eq:' + id, 1.2));
+  box(px - 0.45, px + 0.45, py - 0.45, py + 0.45, -0.5, 0, 'grid2');
+  LB(id, 'pole', '전주', [[px - .2, py - .2, 0], [px + .2, py + .2, h]], [px, py, h + 0.25]);
+}
+function SIMPLEBRK(px, py, yM, yC, hC, hM, id, withMsg = true) {
+  const s = Math.sign(yC - py) || 1;
+  const iu = [px, py + s * 0.95, hM + 0.1], il = [px, py + s * 0.95, hC + 0.35];
+  INSUL([px, py + s * 0.18, hM + 0.1], iu, 'eq:ins' + id, 6); INSUL([px, py + s * 0.18, hC + 0.35], il, 'eq:ins' + id, 6);
+  if (withMsg) { cyl(iu, [px, yM + s * 0.3, hM + 0.1], 0.03, 'eq:brk' + id, 8, 2, 1.2); box(px - .05, px + .05, yM - .05, yM + .05, hM, hM + .1, 'eq:brk' + id); }
+  cyl(il, [px, yM + s * 0.3, withMsg ? hM + 0.1 : hC + 0.35], 0.03, 'eq:brk' + id, 8, 2, 1.2);
+  cyl([px, (py + yC) / 2 + s * 0.4, hC + 0.3], [px, yC, hC + 0.03], 0.02, 'eq:stdy' + id, 6, 2, 1.3);
+  LB('brk' + id, 'bracket', '가동브래킷', [iu, il, [px, yM, hM]], null, 0.05);
+  LB('ins' + id, 'ins', '장간애자', [[px, py, hC + .3], iu], null, 0.05);
+}
+
+/* ---------- 1. 가선 · 조가 방식별 ---------- */
+const OCS_NAME = { direct: '직접 조가식', simple: '심플 커티너리', heavy: '헤비 심플 커티너리', compound: '콤파운드 커티너리', tbar: '강체 T-bar (직류 지하)', rbar: '강체 R-bar (교류 지하)', third: '제3궤조식 (DC 750V)' };
+function buildOcs() {
+  const t = ST().ocsT || 'simple';
+  if (t === 'tbar') return buildTbar3();
+  if (t === 'rbar') return buildRbar3();
+  if (t === 'third') return buildThird3();
+  newModel(); TRACK3D(-28, 48, { sparse: true });
+  CAR_LITE();
+  const hC = 5.2, poles = [-20, 10, 40], py = -3.2;
+  poles.forEach((px, i) => POLE3(px, py, 'pl' + i));
+  const yC = i => (i % 2 ? -0.2 : 0.2);
+  if (t === 'direct') {
+    poles.forEach((px, i) => { INSUL([px, py + 0.2, hC + 0.9], [px, py + 1.2, hC + 0.9], 'eq:ins' + i, 6); cyl([px, py + 1.2, hC + 0.9], [px, yC(i), hC + 0.9], 0.03, 'eq:brk' + i, 8, 2, 1.2); INSUL([px, yC(i), hC + 0.9], [px, yC(i), hC + 0.35], 'eq:ins' + i, 3, 0.07); box(px - .05, px + .05, yC(i) - .04, yC(i) + .04, hC + 0.3, hC + 0.36, 'eq:brk' + i); LB('brk' + i, 'bracket', '지지 금구 (전차선 직접 지지)', [[px, py, hC + .9], [px, 0, hC + .3]], null, 0.05); });
+    const cw = []; poles.slice(0, -1).forEach((px, i) => { for (let k = 0; k <= 20; k++) { const u = k / 20; cw.push([px + 30 * u, yC(i) + (yC(i + 1) - yC(i)) * u, hC + 0.3 - 4 * 0.35 * u * (1 - u)]); } });
+    poly(cw, 'eq:cat', 1.8);
+    CUR.labels.push({ id: 'cat', part: 'cat', name: '전차선 (조가선 없음 · 경간 중앙 처짐)', p: [-5, 0, hC + 0.3], b: bbox(cw, 0.05) });
+    CUR.note = '직접 조가식: 조가선 없이 전차선만 지지 → 경간 가운데가 처져 저속 측선 · 노면전차용';
+  } else {
+    const o = t === 'heavy' ? { w: 2.4, wc: 2.6 } : t === 'compound' ? { aux: true } : {};
+    poles.forEach((px, i) => SIMPLEBRK(px, py, yC(i) * 0.3, yC(i), hC, hC + 0.96, i));
+    let s0;
+    for (let i = 0; i < poles.length - 1; i++) { const r = SPAN3({ x: poles[i], yM: yC(i) * 0.3, yC: yC(i) }, { x: poles[i + 1], yM: yC(i + 1) * 0.3, yC: yC(i + 1) }, { ...o, k: 'eq:msg', kc: 'eq:cat' }); if (!i) s0 = r; }
+    CUR.labels.push({ id: 'msg', part: 'msg', name: t === 'heavy' ? '조가선 (굵게 · 장력↑)' : '조가선', p: [-5, 0, 6.3], b: bbox(s0.msg, 0.05) });
+    CUR.labels.push({ id: 'cat', part: 'cat', name: t === 'heavy' ? '전차선 (단면적↑ · 높이 5.2m)' : '전차선 (높이 5.2m · 지그재그)', p: [2, 0.2, hC + 0.15], b: bbox(s0.cw, 0.04) });
+    LB('dropper', 'dropper', '행거 · 드로퍼', [s0.msg[6], s0.cw[6]], [-12, 0.1, 5.7]);
+    if (t === 'compound') CUR.labels.push({ id: 'aux', part: 'msg', name: '보조 조가선', p: [-2, 0, hC + 0.6], b: bbox(s0.aux, 0.04) });
+    CUR.note = { simple: '심플 커티너리: 조가선 + 드로퍼 + 전차선 2조 · 약 110km/h 중속 · 기지 · 측선 · 건널선', heavy: '헤비 심플 커티너리: 장력 · 단면적을 키운 심플 → 우리나라 본선 · 부본선 표준', compound: '콤파운드 커티너리: 조가선과 전차선 사이 보조 조가선 → 전차선 높이가 고름 (부산 지하)' }[t];
+  }
+  LBL('track', 'track', '선로', [44, 0.8, 0.2]);
+  return Object.assign(CUR, { c: [-6, -1.2, 4.4], d: 24, iso: [-0.6, 0.22] });
+}
+/* 지하 상자형 터널 */
+function TUNNEL(x0, x1, top = 6.0, half = 4.2) { [x0, x1].forEach(x => poly([[x, -half, 0], [x, -half, top], [x, half, top], [x, half, 0]], 'grid2')); [[-half, 0], [-half, top], [half, top], [half, 0]].forEach(([y, z]) => ln([x0, y, z], [x1, y, z], 'grid2')); for (let x = x0; x <= x1; x += 10) poly([[x, -half, 0], [x, -half, top], [x, half, top], [x, half, 0]], 'grid2'); }
+function buildTbar3() {
+  newModel(); TRACK3D(-14, 34, { sparse: true, ballast: false }); CAR_LITE();
+  const top = 6.0, hC = 5.2; TUNNEL(-14, 34, top);
+  const prof = [[-0.06, 0.11], [0.06, 0.11], [0.06, 0.098], [0.008, 0.098], [0.008, 0], [-0.008, 0], [-0.008, 0.098], [-0.06, 0.098]];
+  EXTR(prof, -14, 34, 2, 'eq:tbar', 1.1, 0, hC + 0.05);
+  // 롱이어 + 전차선 (제형)
+  for (let x = -13; x <= 34; x += 1) box(x - 0.08, x + 0.08, -0.025, 0.025, hC + 0.0, hC + 0.06, 'eq:lear');
+  EXTR([[-0.006, 0], [0.006, 0], [0.004, -0.012], [-0.004, -0.012]], -14, 34, 4, 'eq:cat', 1.6, 0, hC + 0.01);
+  for (let x = -12; x <= 34; x += 5) { ln([x, 0, top], [x, 0, hC + 0.55], 'eq:hasu', 1.3); box(x - .15, x + .15, -.15, .15, top - .06, top, 'eq:hasu'); INSUL([x, 0, hC + 0.55], [x, 0, hC + 0.16], 'eq:ins', 4, 0.1); box(x - .08, x + .08, -.07, .07, hC + 0.11, hC + 0.16, 'eq:hasu'); }
+  LB('tbar', 'rigid', 'T-bar (알루미늄 2,100㎟ · 1본 10m · 급전선 겸용)', [[-14, -.06, hC + .05], [34, .06, hC + .16]], [24, 0, hC + 0.45]);
+  LB('lear', 'rigid', '롱이어 (전차선 볼트 고정)', [[-13, -.03, hC], [-12, .03, hC + .06]], [-4, 0.3, hC - 0.25]);
+  LB('cat', 'cat', '전차선 (제형 단면)', [[-14, -.01, hC - .01], [34, .01, hC + .02]], [10, -0.5, hC - 0.3]);
+  LB('hasu', 'hasu', '애자지지금구 · 애자 (5m 간격 · 절연매립전)', [[-12, -.15, hC + .1], [-12, .15, top]], [-12, 0.5, top - 0.2]);
+  for (let x = -4; x <= 26; x += 10) { ln([x, -0.07, hC + 0.03], [x, 0.07, hC + 0.03], 'eq:weld', 2); }
+  LB('weld', 'rigid', '아르곤 용접 이음 (10m마다)', [[-4.1, -.07, hC], [-3.9, .07, hC + .1]], [-4, -0.6, hC + 0.3]);
+  FLOW('elec', [[-13, 0, hC], [3.95, 0, hC], [3.95, 0, 4.55]], 'DC 1,500V');
+  CUR.note = 'T-bar: 천장 애자지지금구 5m 간격 · T-bar 10m (2,100㎟) · 롱이어로 전차선 고정 · 급전선 겸용';
+  return Object.assign(CUR, { c: [6, 0, 4.6], d: 16, iso: [-0.55, 0.18] });
+}
+/* R-bar 단면 (y,z): 위 판 + 양쪽 벽 + 아래 턱 (전차선 물림) */
+const RBAR_P = [[-0.045, 0.11], [0.045, 0.11], [0.05, 0.1], [0.05, 0.03], [0.03, 0.012], [0.012, 0.012], [0.012, 0.022], [0.035, 0.04], [0.035, 0.095], [-0.035, 0.095], [-0.035, 0.04], [-0.012, 0.022], [-0.012, 0.012], [-0.03, 0.012], [-0.05, 0.03], [-0.05, 0.1]];
+function buildRbar3() {
+  newModel(); TRACK3D(-14, 46, { sparse: true, ballast: false }); CAR_LITE();
+  const top = 6.4, hC = 5.2; TUNNEL(-14, 46, top, 4.6);
+  EXTR(RBAR_P, -14, 22, 1.5, 'eq:rbar', 1.1, 0, hC + 0.0);
+  EXTR(RBAR_P, 22.3, 46, 1.5, 'eq:rbar', 1.1, 0.0, hC + 0.0);
+  EXTR([[0, -0.006], [0.006, 0], [0, 0.006], [-0.006, 0]].map(([y, z]) => [y * 1.6, z * 1.6]), -14, 46, 6, 'eq:cat', 1.6, 0, hC + 0.012);
+  // R-bar 브래킷 (10m 간격): 측벽 H형강 → 장간애자 → 머리금구
+  for (let x = -12; x <= 46; x += 10) {
+    box(x - .1, x + .1, -4.6, -4.4, 0, top, 'eq:hbeam');
+    const a = [x, -4.4, hC + 0.55], b = [x, -3.2, hC + 0.55];
+    cyl(a, b, 0.03, 'eq:rbrk', 8, 2, 1.3); INSUL(b, [x, -1.9, hC + 0.55], 'eq:rins', 7, 0.1);
+    cyl([x, -1.9, hC + 0.55], [x, -0.25, hC + 0.55], 0.025, 'eq:rbrk', 8, 2, 1.3);
+    ln([x, -0.25, hC + 0.55], [x, 0, hC + 0.13], 'eq:rbrk', 1.6); box(x - .1, x + .1, -.06, .06, hC + 0.11, hC + 0.16, 'eq:rbrk');
+    ln([x, -4.4, hC + 0.25], [x, -2.6, hC + 0.55], 'eq:rbrk', 1);
+  }
+  LB('rbar', 'rigid', 'R-bar (알루미늄 2,214㎟ · 1본 12m)', [[-14, -.05, hC], [22, .05, hC + .11]], [4, 0, hC + 0.45]);
+  LB('cat', 'cat', '전차선 (R-bar 턱에 끼움)', [[-14, -.01, hC], [46, .01, hC + .02]], [12, 0.4, hC - 0.3]);
+  LB('rbrk', 'rbrk', 'R-bar 브래킷 (10m 간격 · 꼬리 · 머리금구)', [[-12, -4.4, hC + .1], [-12, 0, hC + .6]], [-12, -2, hC + 0.9]);
+  LB('rins', 'ins', '장간애자', [[-12, -3.2, hC + .5], [-12, -1.9, hC + .6]], [-12, -2.6, hC + 0.3]);
+  LB('hbeam', 'rbrk', 'H형강주 (측벽 지지물)', [[-12.1, -4.6, 0], [-11.9, -4.4, top]], [-12, -4.5, top + 0.2]);
+  // 신축 장치 (커렌트 브릿지)
+  for (let k = 0; k < 6; k++) { const pts = []; for (let j = 0; j <= 8; j++) { const t = j / 8; pts.push([21.9 + 0.5 * t, -0.03 + k * 0.012, hC + 0.13 + 0.12 * Math.sin(t * Math.PI)]); } poly(pts, 'eq:exp', 1); }
+  LB('exp', 'rigid', '신축장치 · 커렌트 브릿지 (구리리본 · 최대 500mm)', [[21.8, -.06, hC], [22.5, .06, hC + .26]], [22.1, 0.6, hC + 0.6]);
+  // PF · FPW
+  ln([-14, 3.6, 5.6], [46, 3.6, 5.6], 'eq:pf', 1.3); ln([-14, 4.1, 5.9], [46, 4.1, 5.9], 'eq:fpw', 1);
+  for (let x = -12; x <= 46; x += 10) { box(x - .1, x + .1, 4.4, 4.6, 0, top, 'eq:hbeam'); INSUL([x, 4.4, 5.9], [x, 3.6, 5.6], 'eq:pfins', 3, 0.08); }
+  LB('pf', 'af', '급전선 PF (AT 급전)', [[-14, 3.55, 5.55], [46, 3.65, 5.65]], [40, 3.6, 5.85]);
+  LB('fpw', 'af', '비절연 보호선 FPW', [[-14, 4.05, 5.85], [46, 4.15, 5.95]], [34, 4.1, 6.15]);
+  FLOW('elec', [[-13, 0, hC], [3.95, 0, hC], [3.95, 0, 4.55]], 'AC 25kV');
+  CUR.note = 'R-bar: 브래킷 10m 간격 (T-bar의 2배) · 가선 도르래로 전차선 삽입 · 400~600m마다 신축장치 · 과천 · 분당 · 신분당선';
+  return Object.assign(CUR, { c: [6, -0.5, 4.6], d: 16, iso: [-0.55, 0.2] });
+}
+function buildThird3() {
+  newModel(); TRACK3D(-10, 30, { sparse: true }); CAR_LITE();
+  const y = 1.45, z = 0.2;
+  EXTR([[-0.04, 0], [0.04, 0], [0.04, 0.09], [-0.04, 0.09]], -10, 30, 3, 'eq:third', 1.4, y, z);
+  for (let x = -9; x <= 30; x += 2.5) { box(x - .08, x + .08, y - .08, y + .08, 0, z, 'eq:tins'); }
+  EXTR([[-0.12, 0.2], [0.12, 0.2], [0.14, 0.15]], -10, 30, 3, 'eq:tcov', 1, y, z);
+  [2.6, 16.9].forEach(bx => { box(bx - 0.2, bx + 0.2, y - 0.12, y + 0.02, z + 0.09, z + 0.12, 'eq:shoe'); ln([bx, y - 0.1, z + 0.12], [bx, 1.0, 0.55], 'eq:shoe', 1.4); });
+  LB('third', 'third', '제3레일 (DC 750V)', [[-10, y - .04, z], [30, y + .04, z + .09]], [26, y, z + 0.5]);
+  LB('tins', 'ins', '절연 지지대 (2.5m)', [[-9.1, y - .08, 0], [-8.9, y + .08, z]], [-9, y + 0.4, 0.5]);
+  LB('tcov', 'third', '방호 커버', [[-10, y - .12, z + .15], [30, y + .14, z + .2]], [8, y + 0.3, 0.6]);
+  LB('shoe', 'third', '집전화 (대차에 붙은 집전장치)', [[2.4, y - .12, z], [2.8, y + .02, z + .12]], [2.6, y + 0.4, 0.9]);
+  FLOW('elec', [[-9, y, z + .1], [2.6, y, z + .1], [2.6, 1.0, 0.55]], 'DC 750V');
+  CUR.note = '제3궤조식: 주행 레일 옆 제3레일 → 집전화로 집전 · 귀선은 주행 레일 · 가공 설비가 없어 터널 단면 축소';
+  return Object.assign(CUR, { c: [4, 0.8, 1.2], d: 14, iso: [-0.9, 0.35] });
+}
+
+/* ---------- 2. 가동브래킷 I형 · O형 (곡선로 · 상세) ---------- */
+function buildBrk3() {
+  newModel(); const I = (ST().brk || 'I') === 'I';
+  const R = 140, yc = x => x * x / (2 * R), hC = 5.2, hM = 6.16, ST2 = 0.4; // 편위 2배 과장
+  // 곡선 궤도 (곡선 중심 +y 쪽 = 안쪽)
+  TRK(smp(x => yc(x), -32, 32, 80));
+  const sx = [-25, 0, 25], wire = [];
+  sx.forEach((px, i) => {
+    const c = yc(px), wy = c - ST2;                    // 전차선 지지점: 바깥쪽(-y)으로 편위
+    const py = I ? c - 3.3 : c + 3.3, s = I ? 1 : -1;  // s: 전주 → 선로 방향
+    const id = i === 1 ? '' : i;
+    // 전주 (H형강주 상세)
+    box(px - .15, px + .15, py - .1, py + .1, 0, 8.4, 'eq:pole' + id, 1.2); ln([px, py - .1, 0], [px, py + .1, 8.4], 'eq:pole' + id); box(px - .5, px + .5, py - .5, py + .5, -0.5, 0, 'grid2');
+    // 힌지 (브래킷 회전 축)
+    const hu = [px, py + s * 0.12, 6.75], hl = [px, py + s * 0.12, 5.35];
+    [hu, hl].forEach(h => { box(px - .07, px + .07, h[1] - .05, h[1] + .05, h[2] - .1, h[2] + .1, 'eq:hinge' + id); circ(px, h[1], h[2], 0.05, 'z', 'eq:hinge' + id, 10); });
+    // 장간애자 (상·하)
+    const iu = [px, py + s * 1.0, 6.75], il = [px, py + s * 1.0, 5.4];
+    INSUL(hu, iu, 'eq:ins' + id, 8, 0.11); INSUL(hl, il, 'eq:ins' + id, 8, 0.11);
+    // 수평파이프: 브래킷 끝까지 (I형: 선로 안쪽 너머 / O형: 전차선 바깥쪽 너머)
+    const tipY = I ? wy + 1.6 : wy - 1.1;
+    const hp1 = [px, tipY, 6.75];
+    cyl(iu, hp1, 0.032, 'eq:hp' + id, 10, 3, 1.4);
+    // 경사파이프: 아래 애자 → 수평파이프 (조가선 지지점 근처)
+    const msgY = c - ST2 * 0.3, jn = [px, msgY + s * 0.25, 6.75];
+    cyl(il, jn, 0.035, 'eq:sp' + id, 10, 3, 1.4);
+    // 조가선 지지금구 (새들) + 조가선 클램프
+    box(px - .09, px + .09, msgY - .06, msgY + .06, 6.75 - .02, 6.75 + .14, 'eq:msup' + id); circ(px, msgY, hM + 0.0, 0.05, 'x', 'eq:msup' + id, 10);
+    // 곡선당김 지지 파이프 (경사파이프에서 수평으로 → 바깥쪽)
+    const regBase = I ? [px, py + s * 1.6, 5.62] : [px, wy - 0.95, 5.62];
+    const regFrom = I ? [px, py + s * 1.25, 5.48] : [px, wy + 0.4, 6.0];
+    cyl(regFrom, regBase, 0.025, 'eq:reg' + id, 8, 2, 1.3);
+    if (!I) ln([px, wy - 0.95, 6.75], regBase, 'eq:reg' + id, 1.3); // O형: 수평파이프 끝에서 내려온 지지
+    // 곡선당김금구 (steady arm): 지지점 → 전차선 (항상 바깥쪽에서 당김)
+    const armA = I ? [px + 0.9, regBase[1], 5.5] : [px - 0.9 * 0, wy - 0.95, 5.55];
+    const arm0 = I ? regBase : regBase, arm1 = [px + (I ? 0.9 : -0.9), wy, hC + 0.03];
+    cyl(arm0, [px + (I ? 0.9 : -0.9), wy - 0.05, hC + 0.12], 0.02, 'eq:steady' + id, 8, 2, 1.6);
+    box(arm1[0] - .08, arm1[0] + .08, wy - .04, wy + .04, hC, hC + .07, 'eq:steady' + id);
+    // 드로퍼 (지지점 바로 옆)
+    ln([px, msgY, hM], [px, wy, hC + 0.05], 'eq:dropper', 1);
+    wire.push([px + (I ? 0.9 : -0.9), wy]);
+    // 당김 방향 화살표
+    FLOW('mech', [[arm1[0], wy, hC - 0.2], [arm1[0], wy - 0.8, hC - 0.2]], i === 1 ? (I ? '당김 → 바깥쪽' : '밀어냄 → 바깥쪽') : '');
+    if (i === 1) {
+      LB('pole', 'pole', I ? '전주 (곡선 바깥쪽)' : '전주 (곡선 안쪽)', [[px - .15, py - .1, 0], [px + .15, py + .1, 8.4]], [px, py, 8.7]);
+      LB('hinge', 'bracket', '힌지 (온도 신축 따라 회전)', [hu, hl], [px, py + s * 0.15, 7.15]);
+      LB('ins', 'ins', '장간애자 (상 · 하)', [hu, iu, hl, il], [px, py + s * 0.6, 7.25]);
+      LB('hp', 'bracket', '수평 파이프', [iu, hp1], [px, (iu[1] + hp1[1]) / 2, 7.1]);
+      LB('sp', 'bracket', '경사 파이프', [il, jn], [px, (il[1] + jn[1]) / 2 + s * 0.4, 5.9]);
+      LB('msup', 'bracket', '조가선 지지금구', [[px, msgY - .06, 6.7], [px, msgY + .06, 6.9]], [px, msgY, 7.35]);
+      LB('reg', 'steady', '곡선당김 지지 파이프', [regFrom, regBase], [px, regBase[1], 5.25]);
+      LB('steady', 'steady', I ? '곡선당김금구 (전주 쪽)' : '곡선당김금구 (전주 반대쪽)', [arm0, arm1], [arm1[0], (arm0[1] + wy) / 2, 4.85]);
+    }
+  });
+  // 전차선: 지지점 사이 직선(현) · 조가선
+  const cw = [[-32, yc(-32) - ST2 * 0.2], ...wire, [32, yc(32) - ST2 * 0.2]];
+  poly(cw.map(([x, y]) => [x, y, hC]), 'eq:cat', 1.8);
+  const ms = []; for (let x = -32; x <= 32; x += 1) { const t = ((x + 25) % 25 + 25) % 25 / 25; ms.push([x, yc(x) - ST2 * 0.3, hM - 4 * 0.6 * t * (1 - t)]); } poly(ms, 'eq:msg', 1.2);
+  CUR.labels.push({ id: 'cat', part: 'cat', name: '전차선 (지지점에서 바깥쪽 편위 · 2배 과장)', p: [12, yc(12) - 0.5, hC - 0.3], b: bbox(cw.map(([x, y]) => [x, y, hC]), 0.05) });
+  CUR.labels.push({ id: 'msg', part: 'msg', name: '조가선', p: [-12, yc(-12), hM], b: bbox(ms, 0.05) });
+  LBL('track', 'track', '곡선 궤도 (안쪽 = +Y)', [26, yc(26) + 1.2, 0.3]);
+  CUR.note = I ? 'I형: 곡선 바깥쪽에 전주 · 곡선당김금구를 전주 쪽에 → 전차선을 전주 쪽(바깥)으로 당김' : 'O형: 곡선 안쪽에 전주 · 곡선당김금구를 전주 반대쪽에 → 브래킷 끝에서 전차선을 바깥으로 밀어 냄';
+  return Object.assign(CUR, { c: [0, 0, 5.4], d: 16, iso: [-1.15, 0.15] });
+}
+
+/* ---------- 3. 건널선장치 ---------- */
+function buildCross3() {
+  newModel();
+  // 본선(y=0) + 분기선 (12번 분기 근사: 곡선 후 직선)
+  const side = x => (x < 0 ? 0 : x < 26 ? x * x / (2 * 160) : 26 * 26 / 320 + (x - 26) * 26 / 160);
+  TRK(smp(() => 0, -30, 50, 40)); TRK(smp(side, 0, 50, 60));
+  const hC = 5.2, hM = 6.16, sideC = x => side(x) + 0.1;
+  // 전주 (빔으로 두 선 동시 지지)
+  [-20, 20, 50].forEach((px, i) => { POLE3(px, -3.4, 'xp' + i); });
+  const mainY = [0.2, -0.2, 0.2], poles = [-20, 20, 50];
+  for (let i = 0; i < 2; i++) SPAN3({ x: poles[i], yM: 0, yC: mainY[i] }, { x: poles[i + 1], yM: 0, yC: mainY[i + 1] }, { k: 'eq:mmsg', kc: 'eq:mcw', nd: 6 });
+  poles.forEach((px, i) => SIMPLEBRK(px, -3.4, 0, mainY[i], hC, hM, 'm' + i));
+  // 분기선 커티너리 (본선 위로 교차 · 같은 높이)
+  const sp = [];
+  for (let x = -6; x <= 50; x += 1) sp.push([x, sideC(x) - (x < 8 ? (8 - x) * 0.03 : 0), hC + (x < 8 ? (8 - x) * 0.012 : 0)]);
+  poly(sp, 'eq:scw', 1.7);
+  const sm = sp.map(([x, y, z], j) => [x, y, hM + 0.08 - 0.5 * Math.sin(Math.PI * Math.max(0, Math.min(1, (x + 6) / 56)))]);
+  poly(sm, 'eq:smsg', 1.2); sp.forEach((p, j) => { if (j % 6 === 3) ln(sm[j], p, 'eq:dropper', 1); });
+  ln([-6, sp[0][1], sp[0][2]], [-14, -1.8, hC + 0.6], 'eq:scw', 1.2); INSUL([-14, -1.8, hC + 0.6], [-17, -2.8, hC + 0.9], 'eq:sins', 5, 0.09);
+  // 교차점 (분기선이 본선 위를 지나는 곳 x≈10)
+  const xc = 10, yX = 0.1;
+  box(xc - 0.7, xc + 0.7, yX - 0.04, yX + 0.04, hC + 0.01, hC + 0.06, 'eq:xfit', 1.6);
+  [-0.5, 0, 0.5].forEach(d => ln([xc + d, yX - 0.12, hC + 0.03], [xc + d, yX + 0.12, hC + 0.03], 'eq:xfit', 1.3));
+  // 균압선: 조가선 상호 · 전차선 상호 연결
+  const eq = (a, b) => { const m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, Math.min(a[2], b[2]) - 0.25]; poly([a, m, b], 'eq:equal', 1.6); };
+  eq([xc - 3, 0.05, hM - 0.45], [xc - 3, sideC(xc - 3), hM - 0.25]); eq([xc + 4, 0, hC + 0.02], [xc + 4, sideC(xc + 4), hC + 0.02]);
+  box(xc - 0.4, xc + 0.4, -0.08, 0.08, hM - 0.5, hM - 0.42, 'eq:mcov');
+  LB('xfit', 'cross', '교차금구 (12번 이하 1,400mm · 15번 이상 1,800mm)', [[xc - .7, yX - .12, hC], [xc + .7, yX + .12, hC + .06]], [xc, -0.6, hC - 0.35]);
+  LB('equal', 'cross', '균압선 (조가선 · 전차선 전기 연결)', [[xc - 3, 0, hM - .7], [xc + 4, sideC(xc + 4), hC + .05]], [xc + 1, 1.4, hM - 0.1]);
+  LB('mcov', 'cross', '조가선 보호커버', [[xc - .4, -.08, hM - .5], [xc + .4, .08, hM - .42]], [xc - 1.5, -0.4, hM - 0.1]);
+  CUR.labels.push({ id: 'mcw', part: 'cat', name: '본선 전차선 (아래 · 운전 빈도 높음)', p: [-12, 0.2, hC - 0.3], b: [-20, 50, -0.25, 0.25, hC - .02, hC + .02] });
+  CUR.labels.push({ id: 'scw', part: 'cat', name: '측선 · 분기선 전차선 (위)', p: [34, sideC(34), hC + 0.3], b: bbox(sp, 0.04) });
+  CUR.labels.push({ id: 'mmsg', part: 'msg', name: '본선 조가선', p: [-8, 0, hM - 0.3], b: [-20, 50, -0.1, 0.1, hM - 0.8, hM + .02] });
+  CUR.labels.push({ id: 'smsg', part: 'msg', name: '분기선 조가선', p: [40, sideC(40), hM + 0.2], b: bbox(sm, 0.04) });
+  LBL('track', 'turnout', '분기기 (본선 · 분기선)', [40, side(40) + 1.5, 0.3]);
+  CUR.note = '건널선장치: 두 전차선을 교차금구로 기계적 연결 + 균압선으로 전기적 연결 → 교차점 높이가 같아 팬터그래프가 끼이지 않음';
+  return Object.assign(CUR, { c: [xc + 2, 0.6, 5.0], d: 19, iso: [-0.75, 0.35] });
+}
+
+/* ---------- 4. 구분장치 · 절연구간 ---------- */
+const SEC_NAME = { as: '에어섹션', aj: '에어조인트', aa: '교교 절연구간 22m (FRP)', ad: '교직 절연구간 66m', dbl: '이중 절연방식 (중성 구간 약 47m)' };
+/* 한쪽 커티너리가 오버랩에서 들려 올라가 인류(끝맺음)되는 모양 */
+function CATRUN(xa, xb, y, k, km, endA, endB, ins) {
+  const hC = 5.2, hM = 6.16, pts = [], ms = [];
+  for (let x = xa; x <= xb + 1e-6; x += 1) {
+    let z = hC, yy = y;
+    if (endA && x < xa + 12) { const u = (xa + 12 - x) / 12; z = hC + 0.55 * u * u; }
+    if (endB && x > xb - 12) { const u = (x - (xb - 12)) / 12; z = hC + 0.55 * u * u; }
+    pts.push([x, yy, z]); const t = ((x - xa) % 30) / 30; ms.push([x, yy * 0.6, hM - 4 * 0.6 * t * (1 - t)]);
+  }
+  poly(pts, k, 1.8); poly(ms, km, 1.2); pts.forEach((p, j) => { if (j % 5 === 2) ln(ms[j], p, 'eq:dropper', 1); });
+  // 인류: 끝에서 애자 거쳐 인류주로
+  const anc = (x, dir) => { const e = [x, y, hC + 0.55], a = [x + dir * 6, y - 2.6 * 0, hC + 1.4]; if (ins) INSUL(e, [x + dir * 1.6, y, hC + 0.75], 'eq:ains', 5, 0.08); ln(ins ? [x + dir * 1.6, y, hC + 0.75] : e, a, km, 1.1); const m = [x, y * 0.6, hM]; if (ins) INSUL(m, [x + dir * 1.6, y * 0.6, hM + 0.1], 'eq:ains', 5, 0.08); ln(ins ? [x + dir * 1.6, y * 0.6, hM + 0.1] : m, [x + dir * 6, y * 0.6, hM + 0.6], km, 1.1); return a; };
+  if (endA) anc(xa, -1); if (endB) anc(xb, 1);
+  return pts;
+}
+function buildSec3() {
+  newModel(); const s = ST().sec || 'as', hC = 5.2, hM = 6.16;
+  TRACK3D(-50, 70, { sparse: true });
+  const poleAt = (x, y = -3.4) => POLE3(x, y, 'sp' + Math.round(x + 100));
+  if (s === 'as' || s === 'aj') {
+    [-40, -10, 20, 50].forEach(x => poleAt(x));
+    const A = CATRUN(-50, 26, -0.15, 'eq:secA', 'eq:msgA', false, true, s === 'as');
+    const B = CATRUN(-16, 70, 0.15, s === 'as' ? 'eq:secB' : 'eq:secA2', 'eq:msgB', true, false, s === 'as');
+    CUR.labels.push({ id: 'secA', part: 'section', name: s === 'as' ? 'A 급전 구간 전차선' : '전차선 (앞 구간)', p: [-34, -0.15, hC + 0.25], b: bbox(A, 0.04) });
+    CUR.labels.push({ id: s === 'as' ? 'secB' : 'secA2', part: 'section', name: s === 'as' ? 'B 급전 구간 전차선' : '전차선 (뒤 구간 · 같은 전원)', p: [54, 0.15, hC + 0.25], b: bbox(B, 0.04) });
+    // 평행 부분 표시
+    poly([[-10, -0.15, hC - 0.05], [-10, 0.15, hC - 0.05], [20, 0.15, hC - 0.05], [20, -0.15, hC - 0.05]], 'grid2', 1, true);
+    LBL('ovl', 'section', s === 'as' ? '평행 부분 (오버랩) · 공기 간격으로 절연' : '평행 부분 (오버랩)', [5, 0, hC - 0.45], [-10, 20, -0.2, 0.2, hC - .1, hC + .1]);
+    if (s === 'as') LB('ains', 'ins', '인류 애자 (구간 끝 절연)', [[24, -.2, hC + .5], [28, .2, hM + .2]], [27, -0.2, hM + 0.5]);
+    else { [[0, hC + 0.02], [0, hM - 0.6]].forEach(([x, z], j) => { poly([[x, -0.15, z], [x, 0, z - 0.25], [x, 0.15, z]], 'eq:jump', 2); }); LB('jump', 'section', '연결선 (전기적으로 이어 줌)', [[0, -.15, hC - .25], [0, .15, hM - .6]], [0, 0.6, hC - 0.3]); }
+    CUR.note = s === 'as' ? '에어섹션: 두 전차선을 평행하게 겹치고 공기 간격으로 절연 → 전기적 구분 · 팬터그래프는 끊김 없이 통과' : '에어조인트: 같은 모양이지만 연결선으로 이어 같은 전원 → 전차선을 일정 길이마다 끝맺는 기계적 구분';
+  } else if (s === 'aa' || s === 'ad') {
+    [-40, -10, 20, 50].forEach(x => poleAt(x));
+    const L = s === 'aa' ? 22 : 66, x0 = 5 - L / 2, x1 = 5 + L / 2;
+    ln([-50, 0, hC], [x0, 0, hC], 'eq:secA', 1.8); ln([x1, 0, hC], [70, 0, hC], s === 'aa' ? 'eq:secB' : 'eq:secD', 1.8);
+    const frp = (a, b, id) => { for (let k = 0; k < 11; k++) { const xa = a + (b - a) * k / 11, xb = a + (b - a) * (k + 1) / 11 - 0.12; EXTR([[-0.025, -0.02], [0.025, -0.02], [0.025, 0.02], [-0.025, 0.02]], xa, xb, (xb - xa), 'eq:' + id, 1.2, 0, hC); circ(xb + 0.06, 0, hC, 0.05, 'x', 'eq:' + id, 8); } };
+    if (s === 'aa') frp(x0, x1, 'frp'); else { frp(x0, x0 + 22, 'frp'); ln([x0 + 22, 0, hC], [x1 - 22, 0, hC], 'eq:dead', 1.6); frp(x1 - 22, x1, 'frp2'); }
+    const ms = []; for (let x = -50; x <= 70; x += 1) { const t = (((x + 40) % 30) + 30) % 30 / 30; ms.push([x, 0, hM - 4 * 0.6 * t * (1 - t)]); } poly(ms, 'eq:msg', 1.2);
+    for (let x = -48; x <= 70; x += 5) { const t = (((x + 40) % 30) + 30) % 30 / 30; ln([x, 0, hM - 4 * 0.6 * t * (1 - t)], [x, 0, hC + 0.03], 'eq:dropper', 1); }
+    [x0 - 1, x1 + 1].forEach(x => { const t = (((x + 40) % 30) + 30) % 30 / 30; INSUL([x - 0.8, 0, hM - 4 * 0.6 * t * (1 - t)], [x + 0.8, 0, hM - 4 * 0.6 * t * (1 - t)], 'eq:mins', 5, 0.08); });
+    LB('frp', s === 'aa' ? 'neutral' : 'acdc', s === 'aa' ? 'FRP 절연체 2m × 11 = 22m' : 'FRP 2m × 11 = 22m', [[x0, -.03, hC - .03], [x0 + (s === 'aa' ? 22 : 22), .03, hC + .03]], [x0 + 11, 0, hC + 0.35]);
+    if (s === 'ad') { LB('dead', 'acdc', '무가압 전차선 22m (항상 전기 없음)', [[x0 + 22, -.02, hC - .02], [x1 - 22, .02, hC + .02]], [5, 0, hC - 0.35]); LB('frp2', 'acdc', 'FRP 22m', [[x1 - 22, -.03, hC - .03], [x1, .03, hC + .03]], [x1 - 11, 0, hC + 0.35]); }
+    LB('mins', 'ins', '조가선 절연 애자', [[x0 - 1.8, -.1, hM - .8], [x0 - .2, .1, hM]], [x0 - 1, 0.4, hM + 0.2]);
+    CUR.labels.push({ id: 'secA', part: 'section', name: s === 'aa' ? 'M상 AC 25kV' : 'AC 25kV (코레일)', p: [-30, 0, hC + 0.3], b: [-50, x0, -.03, .03, hC - .03, hC + .03] });
+    CUR.labels.push({ id: s === 'aa' ? 'secB' : 'secD', part: 'section', name: s === 'aa' ? 'T상 AC 25kV' : 'DC 1,500V (도시철도)', p: [x1 + 14, 0, hC + 0.3], b: [x1, 70, -.03, .03, hC - .03, hC + .03] });
+    CUR.note = s === 'aa' ? '교교 절연구간 22m: 2m FRP × 11 · 변전소 앞 이상(異相) 구분 · 노치 off 타행 통과' : '교직 절연구간 66m: FRP 22m + 무가압 22m + FRP 22m · ADS 절환 후 타행 통과';
+  } else {
+    [-40, -10, 20, 50].forEach(x => poleAt(x));
+    const A = CATRUN(-50, -4, -0.15, 'eq:secA', 'eq:msgA', false, true, true);
+    const N = CATRUN(-24, 44, 0.15, 'eq:neu', 'eq:msgN', true, true, true);
+    const B = CATRUN(24, 70, -0.15, 'eq:secB', 'eq:msgB', true, false, true);
+    CUR.labels.push({ id: 'secA', part: 'section', name: 'A 전원', p: [-40, -0.15, hC + 0.3], b: bbox(A, 0.04) });
+    CUR.labels.push({ id: 'neu', part: 'section', name: '중성 구간 (무가압 약 47m)', p: [10, 0.15, hC + 0.3], b: bbox(N, 0.04) });
+    CUR.labels.push({ id: 'secB', part: 'section', name: 'B 전원', p: [60, -0.15, hC + 0.3], b: bbox(B, 0.04) });
+    LBL('as1', 'section', '에어섹션 1', [-14, 0, hC - 0.5], [-24, -4, -0.2, 0.2, hC - .1, hC + .6]); LBL('as2', 'section', '에어섹션 2', [34, 0, hC - 0.5], [24, 44, -0.2, 0.2, hC - .1, hC + .6]);
+    CUR.note = '이중 절연방식: 절연체 없이 에어섹션 2개 사이에 약 47m 무가압 구간 · 경부고속철도';
+  }
+  // 열차 (집전 위치 확인용)
+  MV = null; CAR_LITE();
+  return Object.assign(CUR, { c: [5, 0, 4.8], d: 30, iso: [-0.5, 0.25] });
+}
+Object.assign(COL, {});
+const NF = fn => () => { const m = fn(); m.labels.forEach(l => { if (l.b && Math.max(l.b[1] - l.b[0], l.b[3] - l.b[2], (l.b[5] - l.b[4]) * 1.4) > 6) l.nf = true; }); return m; };
+MODELS.ocs3d = ['가선 · 조가 방식 (선택한 방식)', NF(buildOcs)];
+MODELS.tbar3d = ['강체 T-bar (직류 지하)', NF(buildTbar3)];
+MODELS.rbar3d = ['강체 R-bar (교류 지하)', NF(buildRbar3)];
+MODELS.third3d = ['제3궤조식', NF(buildThird3)];
+MODELS.brk3d = ['가동브래킷 I형 · O형 (곡선)', NF(buildBrk3)];
+MODELS.cross3d = ['건널선장치', NF(buildCross3)];
+MODELS.sec3d = ['구분장치 · 절연구간', NF(buildSec3)];
 const catOf = l => (l && (l.cat || CAT_OF[l.part])) || 'mech';
 let root, cv, ctx, model, type = 'Mp', cam = { yaw: -0.75, pitch: 0.42, dist: 30, tx: L / 2, ty: 0, tz: 1.9, ortho: 0 }, layers = { body: true, eq: true, elec: true, air: true }, hover = null, sel = null, auto = true, t0 = 0, raf = 0, cbs = {};
 let hlIds = [], iso = null, mvK = {}, lastT = 0;
@@ -1279,6 +1603,7 @@ function loop(now) {
     const fills = [];
     model.labels.forEach(l => {
       if (l.nb || (iso && l !== iso)) return;
+      if (l.nf && l.id !== hv && l.id !== sl && !isRed(l.id) && iso !== l) return; // 긴 전선: 고르기 전엔 칠 안 함
       const T = l.mv && TF[l.mv], P = []; let zs = 0;
       for (const c of corners(l.b)) { const w = T ? T(c) : c; const q = w && proj(B, w); if (!q) return; P.push(q); zs += q[2]; }
       fills.push({ l, P: hull(P), z: zs / 8 });
