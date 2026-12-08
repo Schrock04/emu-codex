@@ -558,13 +558,13 @@ stage.addEventListener('v3d', e => { stage.classList.toggle('in3d', e.detail); s
 const SCHEM = ['mc', 'boot', 'airsys', 'ci'];
 function model3d() {
   if (S.scene === 'turnout' && S.ptype === 'kinds') return 'tkind';
-  const byTopic = { safety: 'ats3d', circuit: 'tcirc', cant: 'cant', slack: 'slack', grade: 'grade', gauge: 'track', derail: 'derail', turnout: 'turnout', swdir: 'turnout', swtype: 'turnout', ktx: 'ktx', dl: 'dl', el: 'el' };
+  const byTopic = { safety: 'ats3d', circuit: 'tcirc', trck: 'tcirc', ibond: 'tcirc', cant: 'cant', slack: 'slack', grade: 'grade', gauge: 'track', derail: 'derail', turnout: 'turnout', swdir: 'turnout', swtype: 'turnout', ktx: 'ktx', dl: 'dl', el: 'el' };
   if (S.topic && byTopic[S.topic.id]) return byTopic[S.topic.id];
   if (S.scene === 'turnout') return 'turnout';
   const m = { ocstype: 'ocs3d', bracket: 'brk3d', rigidbar: S.rb === 'rbar' ? 'rbar3d' : 'tbar3d', ocsgeo: S.geo === 'cross' ? 'cross3d' : 'cat', ocssec: 'sec3d', energy: 'grid', grid: 'grid', ohm: 'grid', upower: 'grid', catenary: S.cat === 'rigid' ? 'rigid' : 'cat', run4: 'cat', dead: 'cat', formation: 'Mp', xray: 'Mp', mt: 'Mp', motor: 'bogie', gear: 'bogie', adhesion: 'bogie', drive: 'bogie', brake: S.mode === 'brake' ? 'tbogie' : 'bogie', brakeG: 'tbogie', door: 'door3d', psd: 'psd3d', urban: 'psd3d', safety: 'track', runcurve: 'track', section: 'track', curve: 'track', slope: 'track', circuit: 'track', block: 'track', occ: 'Mp', trains: S.ttype || 'ktx' };
   return m[S.scene] || 'Mp';
 }
-function sync3dBtn() { const b = $('#btn-3d'); if (!b) return; b.hidden = SCHEM.includes(S.scene) || (!S.intro && S.topic && S.topic.tab === 'theory'); const lg = $('#leg2d'); if (lg) lg.hidden = V3D.isOpen() || S.intro; b.textContent = V3D.isOpen() ? '✕ 3D 닫기' : '⟲ 3D로 돌려보기'; }
+function sync3dBtn() { const b = $('#btn-3d'); if (!b) return; b.hidden = SCHEM.includes(S.scene) || (!S.intro && S.topic && (S.topic.tab === 'theory' || S.topic.no3d)); const lg = $('#leg2d'); if (lg) lg.hidden = V3D.isOpen() || S.intro; b.textContent = V3D.isOpen() ? '✕ 3D 닫기' : '⟲ 3D로 돌려보기'; }
 $('#btn-3d').onclick = () => { if (V3D.isOpen()) { V3D.close(); return; } S.playing = false; syncPlayBtn(); hideCap(); S.capOff = true; open3d(model3d()); };
 /* ---------- 시작 ---------- */
 renderTabs(); renderTopics();

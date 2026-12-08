@@ -568,3 +568,4 @@ html.touchdev .cap-x{width:34px;height:34px;font-size:22px}
 html.touchdev .cap{padding-right:42px}
 #scene text.gl{cursor:help;text-decoration:underline dotted rgba(255,255,255,.35);text-underline-offset:3px}
 #scene text.gl:hover{fill:var(--yel)}
+.blinkL{animation:blk 1s infinite}
