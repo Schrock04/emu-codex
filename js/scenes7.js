@@ -115,35 +115,91 @@ SC.trck = {
       ['궤도 절연', ['유절연 — 절연체로 끊음 (단궤조 · 복궤조)', '무절연 — 주파수 공진으로 전기적 절연'], m === 'ins' ? 0 : m === 'af' ? 1 : -1],
     ];
     let ty = 80; tbl.forEach(([t, rows, hi]) => { h += T(1060, ty, t + '에 따른 분류', 'lbl b'); ty += 12; rows.forEach((r, i) => { h += R(1060, ty, 500, 28, '#2a2e33', i === hi ? 'rgba(255,207,90,.14)' : 'none') + T(1074, ty + 19, r, i === hi ? 'tiny yel' : 'tiny'); ty += 30; }); ty += 26; });
+    // 위에서 본 선로 (자갈 · PC침목 · 체결장치 · 레일 두부/저부) — 궤도회로 구조 화면과 같은 그림
+    const TOP = (x0, x1, yA, yB, cuts = []) => {
+      let g = `<rect x="${x0}" y="${yA - 34}" width="${x1 - x0}" height="${yB - yA + 68}" style="fill:#121416;stroke:none"/>`;
+      for (let x = x0 + 12; x < x1; x += 26) g += `<rect x="${x - 6}" y="${yA - 22}" width="12" height="${yB - yA + 44}" rx="2" style="fill:#2b2f34;stroke:#3a3f45;stroke-width:1"/>` + [yA, yB].map(y => `<rect x="${x - 4}" y="${y - 8}" width="8" height="16" style="fill:none;stroke:#5b636b;stroke-width:1"/>`).join('');
+      const seg = [x0, ...cuts.flatMap(c => [c - 5, c + 5]), x1];
+      for (let i = 0; i < seg.length; i += 2) [yA, yB].forEach(y => g += `<rect x="${seg[i]}" y="${y - 6}" width="${seg[i + 1] - seg[i]}" height="12" style="fill:#5b636b;stroke:none"/><rect x="${seg[i]}" y="${y - 2.5}" width="${seg[i + 1] - seg[i]}" height="5" style="fill:#d6dde4;stroke:none"/>`);
+      return g;
+    };
+    // 위에서 본 대차 1개 (차축 2 · 차륜 4)
+    const BOGIE = (xc, yA, yB) => { let g = R(xc - 62, yA - 18, 124, yB - yA + 36, C.s, 'rgba(138,147,155,.08)'); [xc - 40, xc + 40].forEach(x => { g += L(x, yA - 10, x, yB + 10, C.y, 5) + [yA, yB].map(y => `<rect x="${x - 16}" y="${y + (y === yA ? -13 : 2)}" width="32" height="11" rx="3" style="fill:#1b1e22;stroke:${C.y};stroke-width:1.4"/>`).join(''); }); return g; };
+    const CAR = (x0, x1, yA, yB) => `<path d="M${x0 + 18} ${yA - 36} H${x1} V${yB + 36} H${x0 + 18} Q${x0} ${yB + 36} ${x0} ${yB + 18} V${yA - 18} Q${x0} ${yA - 36} ${x0 + 18} ${yA - 36} Z" style="fill:rgba(124,200,255,.05);stroke:${C.b};stroke-width:1.2;stroke-dasharray:6 4"/>`;
+    // 송신단 전원 · 수신단 계전기
+    const BOX = (x, y, t1, t2, col, fill) => R(x - 54, y, 108, 44, col, fill) + T(x, y + 19, t1, 'tiny', 'middle') + (t2 ? T(x, y + 36, t2, 'tiny', 'middle', `style="fill:${col}"`) : '');
     if (m === 'open' || m === 'closed') {
-      const k = m;
-      h += T(60, 96, k === 'closed' ? '폐전로식 궤도회로' : '개전로식 궤도회로', 'lbl b');
-      h += PART('tck', 'trck', miniTC(110, 140, k, false) + miniTC(110, 300, k, true));
-      h += T(60, 130, '열차 없음', 'tiny dim') + T(60, 290, '열차 있음', 'tiny dim');
-      h += NOTE(60, 440, 940, k === 'closed'
-        ? ['평상시 폐회로로 전류가 흐르다가 차축이 단락하면 TR 무여자', '장점: 전원 고장 · 단선 · 레일 절손이어도 TR 무여자 → 안전 측 동작', '단점: 항상 전류가 흘러 전력 소모가 많음', '→ 일반적으로 가장 많이 사용 (1872년 개량)']
-        : ['평상시 회로가 열려 있다가 열차가 들어오면 차축으로 전류가 흘러 TR 여자', '장점: 전력 소모가 적음 (1869년 최초 방식)', '단점: 전원 고장 · 단선 · 레일 절손 때 열차를 검지 못함 (위험)', '→ 특수한 경우에만 사용'], k === 'closed' ? '폐전로식' : '개전로식');
+      const k = m, cl = k === 'closed';
+      h += T(60, 74, cl ? '폐전로식 궤도회로' : '개전로식 궤도회로', 'lbl b');
+      [[150, false], [345, true]].forEach(([yA, train]) => {
+        const yB = yA + 56, x0 = 100, x1 = 980, ex = 190, rx = 890;
+        let g = TOP(x0, x1, yA, yB, [140, 940]);
+        [140, 940].forEach(x => [yA, yB].forEach(y => g += R(x - 5, y - 8, 10, 16, C.y, 'rgba(255,207,90,.35)')));
+        if (train) g += CAR(470, 760, yA, yB) + BOGIE(560, yA, yB) + BOGIE(690, yA, yB);
+        // 송신단 (전원 + 한류장치) — 선로 아래
+        const by = yB + 44;
+        g += BOX(ex, by, '전원 E', '', C.s, '#0b0d0f') + L(ex - 30, by, ex - 30, yA + 4, C.s, 1.2) + L(ex + 30, by, ex + 30, yB, C.s, 1.2);
+        g += P(`M${ex + 30} ${yB + 12} l4 -5 l5 10 l5 -10 l5 10 l4 -5`, C.o, 1.4) ;
+        // 수신단 TR
+        const on = cl ? !train : train;
+        g += BOX(rx, by, 'TR', on ? '여자' : '무여자', on ? C.g : C.r, on ? 'rgba(95,211,141,.12)' : 'rgba(255,77,77,.12)') + L(rx - 30, by, rx - 30, yA + 4, C.s, 1.2) + L(rx + 30, by, rx + 30, yB, C.s, 1.2);
+        // 전류 흐름
+        if (cl && !train) g += FLW(`M${ex - 30} ${by} V${yA + 3} H${rx - 30} V${by} M${rx + 30} ${by} V${yB - 3} H${ex + 30} V${by}`);
+        if (cl && train) g += FLW(`M${ex - 30} ${by} V${yA + 3} H520 V${yB - 3} H${ex + 30} V${by}`);
+        if (!cl && train) g += FLW(`M${ex - 30} ${by} V${yA + 3} H520 V${yB - 3} H${ex + 30} V${by}`) + FLW(`M${rx - 30} ${by} V${yA + 3} H650 V${yB - 3} H${rx + 30} V${by}`);
+        h += PART(train ? 'tck2' : 'tck', 'trck', g);
+        h += T(1000, yA + 24, train ? '열차 있음' : '열차 없음', 'tiny dim') + T(1000, yA + 46, on ? 'TR 여자' : 'TR 무여자', 'tiny', 'start', `style="fill:${on ? C.g : C.r}"`);
+        if (train) h += T(615, yA - 46, '차축이 두 레일을 단락', 'tiny yel', 'middle');
+      });
+      h += T(140, 120, '궤도 절연', 'tiny yel', 'middle');
+      h += NOTE(60, 540, 980, cl
+        ? ['평상시 폐회로로 전류가 흐르다가 차축이 단락하면 TR 무여자', '장점: 전원 고장 · 단선 · 레일 절손이어도 TR 무여자 → 안전 측 동작', '단점: 항상 전류가 흘러 전력 소모가 많음  →  일반적으로 가장 많이 사용 (1872년 개량)']
+        : ['평상시 회로가 열려 있다가 열차가 들어오면 차축으로 전류가 흘러 TR 여자', '장점: 전력 소모가 적음 (1869년 최초 방식)', '단점: 전원 고장 · 단선 · 레일 절손 때 열차를 검지 못함 (위험)  →  특수한 경우에만 사용'], cl ? '폐전로식' : '개전로식');
     } else if (m === 'ins') {
-      h += T(60, 96, '유절연 궤도회로 — 레일을 끊고 절연체를 끼움', 'lbl b');
-      const y = 200;
-      h += L(80, y, 980, y, C.w, 5) + L(80, y + 90, 980, y + 90, C.w, 5);
-      h += PART('ijoint', 'tins', [530].map(x => [y, y + 90].map(yy => R(x - 8, yy - 14, 16, 28, C.y, 'rgba(255,207,90,.35)')).join('')).join(''));
-      h += T(530, y + 140, '궤도 절연 (절연 이음매판)', 'tiny yel', 'middle') + T(300, y - 30, '궤도회로 A', 'tiny', 'middle') + T(760, y - 30, '궤도회로 B', 'tiny', 'middle');
-      h += R(470, y - 40, 120, 20, C.s) + T(530, y - 26, '이음매판 + 절연재', 'tiny dim', 'middle');
-      h += NOTE(60, 420, 940, ['레일에 물리적인 절연체를 넣어 전기를 끊는 방식', '전기적 연속성은 끊고 이음매판의 기계적 강도는 확보해야 함', '단궤조식: 한쪽 레일만 절연 (다른 쪽은 귀선 공용)', '복궤조식: 양쪽 레일 모두 절연 → 전철 구간은 임피던스 본드 필요'], '유절연 궤도회로');
+      h += T(60, 74, '유절연 궤도회로 — 레일을 끊고 절연체를 끼움', 'lbl b');
+      const yA = 160, yB = 216, jx = 540;
+      h += TOP(80, 1000, yA, yB, [jx]);
+      h += PART('ijoint', 'tins', [yA, yB].map(y => R(jx - 30, y - 11, 60, 22, C.y, 'rgba(255,207,90,.25)') + [-20, -8, 8, 20].map(d => `<circle cx="${jx + d}" cy="${y + (y === yA ? -9 : 9)}" r="2.4" style="fill:${C.y}"/>`).join('')).join(''));
+      h += T(300, yA - 44, '궤도회로 A', 'tiny', 'middle') + T(780, yA - 44, '궤도회로 B', 'tiny', 'middle') + T(jx, yB + 56, '궤도 절연 (위에서 본 모습)', 'tiny yel', 'middle');
+      // 옆에서 본 절연 이음매 확대
+      const sy = 330, cx = 540;
+      let z = R(140, sy - 30, 800, 190, '#2a2e33', 'rgba(255,255,255,.02)') + T(160, sy - 8, '옆에서 본 절연 이음매 (확대)', 'tiny dim');
+      [[220, cx - 5], [cx + 5, 860]].forEach(([a, b2]) => {
+        z += `<path d="M${a} ${sy + 30} H${b2} V${sy + 52} H${a} Z M${a} ${sy + 52} H${b2} V${sy + 64} H${a} Z M${a} ${sy + 64} H${b2} V${sy + 82} H${a} Z" style="fill:#3b4148;stroke:#8a939b;stroke-width:1"/>`;
+      });
+      z += `<rect x="${cx - 5}" y="${sy + 26}" width="10" height="60" style="fill:${C.y};opacity:.85"/>`;
+      z += `<rect x="${cx - 150}" y="${sy + 46}" width="300" height="26" rx="3" style="fill:rgba(255,207,90,.12);stroke:${C.y};stroke-width:1.4"/>`;
+      [-110, -50, 50, 110].forEach(d => z += `<circle cx="${cx + d}" cy="${sy + 59}" r="7" style="fill:#1b1e22;stroke:#d6dde4;stroke-width:1.4"/><circle cx="${cx + d}" cy="${sy + 59}" r="10" style="fill:none;stroke:${C.y};stroke-width:1;stroke-dasharray:2 2"/>`);
+      z += `<rect x="200" y="${sy + 82}" width="680" height="16" style="fill:#2b2f34;stroke:#3a3f45"/>`;
+      z += T(cx, sy + 120, '절연 엔드포스트 (레일 끝 사이)', 'tiny yel', 'middle') + T(cx + 160, sy + 18, '절연 이음매판 + 볼트 절연 부싱', 'tiny', 'start', `style="fill:${C.y}"`) + T(240, sy + 22, '레일 두부', 'tiny dim') + T(866, sy + 62, '복부·저부', 'tiny dim');
+      h += PART('ijoint2', 'tins', z);
+      h += NOTE(60, 560, 940, ['레일에 물리적인 절연체를 넣어 전기를 끊는 방식', '전기적 연속성은 끊고 이음매판의 기계적 강도는 확보해야 함', '단궤조식: 한쪽 레일만 절연 · 복궤조식: 양쪽 레일 모두 절연 → 전철 구간은 임피던스 본드 필요'], '유절연 궤도회로');
     } else {
       // AF 궤도회로
-      h += T(60, 96, 'AF 궤도회로 — 가청주파수(16~20,000Hz) · 무절연', 'lbl b');
-      const y = 190;
-      h += L(60, y, 1000, y, C.w, 5) + L(60, y + 80, 1000, y + 80, C.w, 5);
-      h += T(484, y + 112, '← 궤도회로 1 · 주파수 f1', 'tiny', 'end', `style="fill:${C.b}"`) + T(516, y + 112, '궤도회로 2 · 주파수 f2 →', 'tiny', 'start', `style="fill:${C.p}"`);
-      h += PART('tuned', 'aftc', [500, 900].map(x => R(x - 26, y + 22, 52, 36, C.y, 'rgba(255,207,90,.15)') + L(x, y, x, y + 22, C.y, 1.4) + L(x, y + 58, x, y + 80, C.y, 1.4)).join(''));
-      h += T(500, y + 140, '공진 회로 (전기적 절연)', 'tiny yel', 'middle') + T(500, y - 18, '레일은 이어져 있음 (장대레일 가능)', 'tiny dim', 'middle');
-      // 열차 + 픽업코일
-      h += PART('pick', 'aftc', R(130, y - 40, 230, 160, C.b, 'rgba(124,200,255,.05)') + L(340, y - 10, 340, y + 90, C.y, 4) + R(350, y + 26, 20, 28, C.o, 'rgba(255,166,77,.3)'));
-      h += T(372, y - 46, '첫 차축 앞 Pick-up 코일', 'tiny', 'start', `style="fill:${C.o}"`) + T(245, y + 140, '열차', 'tiny', 'middle');
-      h += R(60, 420, 300, 70, C.s, '#0b0d0f') + T(80, 446, 'ADU (차내신호기)', 'tiny') + T(80, 474, '지시속도 표시 → 초과 시 자동 감속', 'tiny yel');
-      h += NOTE(400, 400, 600, ['열차 검지 주파수: 열차 유무 검지', '차상 신호 주파수: 점유 중에만 차상으로 전송 (예 990Hz)', '지시 속도 코드: 앞 열차 간격 · 진로에 따른 속도', 'ATC · ATO · 무인운전용, 지상 신호기 없는 차내 신호', '분기부 · 차량기지 빼고 본선 전 구간 사용'], 'AF 궤도회로가 보내는 것');
+      h += T(60, 74, 'AF 궤도회로 — 가청주파수(16~20,000Hz) · 무절연', 'lbl b');
+      const yA = 170, yB = 226, x0 = 60, x1 = 1000;
+      h += TOP(x0, x1, yA, yB);
+      // 공진 유닛(동조 유닛) — 선로 옆 함 + 리드선
+      [140, 560, 980].forEach((x, i) => {
+        h += PART('tuned' + i, 'aftc', L(x - 14, yA, x - 14, yB + 30, C.y, 1.4) + L(x + 14, yB, x + 14, yB + 30, C.y, 1.4) + R(x - 34, yB + 30, 68, 40, C.y, 'rgba(255,207,90,.15)') + T(x, yB + 48, '공진', 'tiny', 'middle') + T(x, yB + 63, '유닛', 'tiny', 'middle'));
+        h += `<circle cx="${x - 14}" cy="${yA}" r="4" style="fill:${C.y}"/><circle cx="${x + 14}" cy="${yB}" r="4" style="fill:${C.y}"/>`;
+      });
+      h += T(620, yB + 92, '공진 회로 = 전기적 절연 (경계) · 레일은 이어져 있음 (장대레일 가능)', 'tiny yel');
+      h += `<rect x="150" y="${yA - 30}" width="400" height="6" style="fill:${C.b};opacity:.35"/><rect x="570" y="${yA - 30}" width="400" height="6" style="fill:${C.p};opacity:.35"/>`;
+      h += T(350, yA - 38, '궤도회로 1 · f1', 'tiny', 'middle', `style="fill:${C.b}"`) + T(770, yA - 38, '궤도회로 2 · f2', 'tiny', 'middle', `style="fill:${C.p}"`);
+      // 열차: 대차 2 + 첫 차축 앞 픽업 코일
+      const tx = 240;
+      let tr = CAR(tx, tx + 300, yA, yB) + BOGIE(tx + 80, yA, yB) + BOGIE(tx + 230, yA, yB);
+      [yA, yB].forEach(y => tr += R(tx + 12, y - 9, 14, 18, C.o, 'rgba(255,166,77,.35)'));
+      h += PART('pick', 'aftc', tr);
+      h += T(tx + 18, yA - 66, '첫 차축 앞 Pick-up 코일 (레일 위)', 'tiny', 'start', `style="fill:${C.o}"`) + P(`M${tx + 19} ${yA - 60} V${yA - 12}`, C.o, 1);
+      // 신호 전송: 기계실 → 레일 → 픽업 → ADU
+      h += R(500, 360, 200, 54, C.s, '#0b0d0f') + T(600, 383, 'ATC 지상장치 (기계실)', 'tiny', 'middle') + T(600, 401, '송신기 · 수신기', 'tiny dim', 'middle');
+      h += P(`M560 ${yB + 70} V360 M600 360 V330 H980 V${yB + 70}`, C.s, 1, 'stroke-dasharray:4 4');
+      h += FLW(`M560 ${yB + 66} V${yB + 2} H${tx + 26}`, 'elec');
+      h += R(60, 360, 300, 54, C.b, '#0b0d0f') + T(80, 383, 'ADU (차내신호기)', 'tiny') + T(80, 403, '지시속도 표시 → 초과 시 자동 감속', 'tiny yel');
+      h += FLW(`M${tx + 19} ${yA - 10} H${tx - 20} V360`, 'elec');
+      h += NOTE(60, 470, 940, ['열차 검지 주파수: 열차 유무 검지 · 차상 신호 주파수: 점유 중에만 차상으로 전송 (예 990Hz)', '지시 속도 코드: 앞 열차 간격 · 진로에 따른 속도 → ADU에 표시', 'ATC · ATO · 무인운전용, 지상 신호기 없는 차내 신호', '분기부 · 차량기지 빼고 본선 전 구간 사용'], 'AF 궤도회로가 보내는 것');
     }
     return h;
   },
@@ -452,10 +508,10 @@ const NEW = [
     ] },
   { id: 'trck', tab: 'sig', ic: 'AF', name: '궤도회로 종류 · 분류 (AF)', scene: 'trck', ctl: ['ov_trk'], pins: [],
     steps: [
-      { set: { trk: 'closed' }, cap: '<b>폐전로식</b>: 평상시 전류가 흐르다 차축이 단락하면 무여자. 고장 때도 무여자라 <b>안전 측</b>.', at: 'tck', focus: ['tck'] },
-      { set: { trk: 'open' }, cap: '<b>개전로식</b>: 평상시 전류가 없다가 열차가 오면 여자. 전력은 적게 들지만 고장 때 열차를 <b>못 찾는</b> 위험이 있어 특수한 곳에만 씁니다.', at: 'tck', focus: ['tck'] },
-      { set: { trk: 'ins' }, cap: '<b>유절연</b>: 레일을 끊고 절연체를 끼움 (단궤조식 · 복궤조식). <b>무절연</b>은 주파수 공진으로 전기적으로만 끊습니다.', at: 'ijoint', focus: ['ijoint'] },
-      { set: { trk: 'af' }, cap: '<b>AF 궤도회로</b>: 가청주파수(16~20,000Hz) 무절연. 열차 검지 + <b>차상 신호 주파수 · 지시속도 코드</b>를 Pick-up 코일로 보내 <b>ATC · ATO</b>에 씁니다.', at: 'pick', focus: ['pick', 'tuned'] },
+      { set: { trk: 'closed' }, cap: '<b>폐전로식</b>: 평상시 전류가 흐르다 차축이 단락하면 무여자. 고장 때도 무여자라 <b>안전 측</b>.', at: 'tck', focus: ['tck', 'tck2'] },
+      { set: { trk: 'open' }, cap: '<b>개전로식</b>: 평상시 전류가 없다가 열차가 오면 여자. 전력은 적게 들지만 고장 때 열차를 <b>못 찾는</b> 위험이 있어 특수한 곳에만 씁니다.', at: 'tck', focus: ['tck', 'tck2'] },
+      { set: { trk: 'ins' }, cap: '<b>유절연</b>: 레일을 끊고 절연체를 끼움 (단궤조식 · 복궤조식). <b>무절연</b>은 주파수 공진으로 전기적으로만 끊습니다.', at: 'ijoint', focus: ['ijoint', 'ijoint2'] },
+      { set: { trk: 'af' }, cap: '<b>AF 궤도회로</b>: 가청주파수(16~20,000Hz) 무절연. 열차 검지 + <b>차상 신호 주파수 · 지시속도 코드</b>를 Pick-up 코일로 보내 <b>ATC · ATO</b>에 씁니다.', at: 'pick', focus: ['pick', 'tuned0', 'tuned1', 'tuned2'] },
       { cam: 'full', set: { trk: 'closed' }, cap: '사용 전원별로는 직류 · 교류 · 정류 · 코드 · <b>AF</b> · 고전압 임펄스(코레일 3Hz, AF로 바뀌는 중). 아래 버튼으로 비교해 보세요.', at: 'tck', focus: [] },
     ] },
   { id: 'ibond', tab: 'sig', ic: 'IB', name: '궤도 절연 · 임피던스 본드 · 궤도계전기', scene: 'ibond', ctl: ['ov_ib'], pins: [],
