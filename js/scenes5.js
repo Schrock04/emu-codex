@@ -3,7 +3,7 @@
    S.atsM: 'ats' | 'atc' | 'atp' | 'ato' · S.atsAsp: 'G' | 'YG' | 'Y' | 'YY' | 'R'
    ========================================================= */
 (() => {
-const ASP = { G: ['진행', 98, '#5fd38d'], YG: ['감속', 106, '#c8e06a'], Y: ['주의', 114, '#ffcf5a'], YY: ['경계', 122, '#ffa64d'], R: ['정지', 130, '#ff4d4d'] };
+const ASP = { G: ['진행', 98, '#5fd38d'], YG: ['감속', 98, '#c8e06a'], Y: ['주의', 106, '#ffcf5a'], YY: ['경계', 114, '#ffa64d'], R: ['정지 R1', 122, '#ff4d4d'] };  // 교재 [표 7-2]
 window.ATS_ASP = ASP;
 const f1 = v => v.toFixed(1);
 const set = (id, a, v) => { const e = document.getElementById(id); if (e) e.setAttribute(a, v); };
@@ -36,7 +36,7 @@ SC.ats = {
       // 주파수 표
       h += T(800, 98, '지상자 공진 주파수 (신호 현시별)', 'lbl b');
       Object.entries(ASP).forEach(([k, [n, f, c]], i) => { h += `<rect x="800" y="${112 + i * 34}" width="300" height="28" rx="3" style="fill:${k === asp ? c + '30' : 'none'};stroke:${k === asp ? c : '#2a2e33'}"/>` + `<circle cx="820" cy="${126 + i * 34}" r="7" fill="${c}"/>` + T(840, 131 + i * 34, n, 'tiny b') + T(1090, 131 + i * 34, f + ' kHz', 'tiny', 'end'); });
-      h += T(800, 300, '평상시 차상자 발진 78kHz · 절연구간 예고 68kHz', 'tiny');
+      h += T(800, 300, '평상시 78kHz · 절대정지 R0 130kHz · 절연구간 68kHz (표 7-2)', 'tiny');
       // 차상장치 흐름
       h += PB('obu', 1160, 90, 400, 220, 'ATS 차상장치', '', 'ats') + T(1180, 160, '① 지상자 위를 지나면 차상자 주파수가', 'tiny') + T(1180, 182, '    지상자 공진 주파수로 바뀜 → 현시 판별', 'tiny') + T(1180, 210, '② 현시 제한속도 초과 → 경보 (3초)', 'tiny') + T(1180, 232, '③ 3초 안에 감속 · 확인 없으면 자동 제동', 'tiny') + T(1180, 254, '④ 정지 현시 → 즉시 비상제동', 'tiny') + T(1180, 292, '', 'lbl b', 'start', 'id="ats-act"');
     } else if (m === 'atc') {

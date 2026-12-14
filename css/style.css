@@ -569,3 +569,7 @@ html.touchdev .cap{padding-right:42px}
 #scene text.gl{cursor:help;text-decoration:underline dotted rgba(255,255,255,.35);text-underline-offset:3px}
 #scene text.gl:hover{fill:var(--yel)}
 .blinkL{animation:blk 1s infinite}
+
+/* ATS 설계도: 계전기 접점이 움직이는 모습 */
+.ctdn{animation:ctdn .6s ease-out}.ctup{animation:ctup .6s ease-out}
+@keyframes ctdn{from{transform:translateY(-11px)}}@keyframes ctup{from{transform:translateY(11px)}}

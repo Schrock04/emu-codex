@@ -35,6 +35,7 @@ window.GLOSS = [
   ['IM', 'im'], ['DC M', 'dcm'], ['TR', 'tr'], ['CBTC', 'cbtc'], ['ZC', 'cbtc'], ['LTE-R', 'ltr'], ['AFC', 'afc'], ['PSD', 'psd'], ['OCC', 'occ'],
   ['ATS', 'ats'], ['ATC', 'atc'], ['ATP', 'atp'], ['ATO', 'atp'], ['ADU', 'adu'], ['SP', 'sp'], ['SSP', 'ssp'], ['AF', 'af'], ['PF', 'pf'], ['FPW', 'pf'],
   ['AF 궤도회로', 'aftc'], ['T-bar', 'rigid'], ['R-bar', 'rigid'], ['FRP', 'neutral'], ['ADS', 'ads'], ['TC', 'tc'], ['T1', 't1'], ['KTX', 'ktx'],
+  ...(window.GLOSS_EXTRA || []),
 ].filter(([, k]) => PARTS[k]);
 const terms = [...GLOSS].sort((a, b) => b[0].length - a[0].length);
 const esc = s => s.replace(/[.*+?^${}()|[\]\\\/]/g, '\\$&');
