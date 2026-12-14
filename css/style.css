@@ -573,3 +573,7 @@ html.touchdev .cap{padding-right:42px}
 /* ATS 설계도: 계전기 접점이 움직이는 모습 */
 .ctdn{animation:ctdn .6s ease-out}.ctup{animation:ctup .6s ease-out}
 @keyframes ctdn{from{transform:translateY(-11px)}}@keyframes ctup{from{transform:translateY(11px)}}
+/* ATS 회로도: 전류 경로 그리기 · 접점 움직임 */
+@keyframes fwd{to{stroke-dashoffset:0}}@keyframes fin{to{opacity:1}}
+@keyframes ctmv{from{transform:translate(var(--dx),var(--dy))}}
+@keyframes ctrot{from{transform:rotate(var(--a))}}
