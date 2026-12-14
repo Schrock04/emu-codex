@@ -8,64 +8,148 @@ const FIG = window.ATSFIG = {};
 const GD = 1.5, DR = 1.3;              // 한 구간이 나타나는 간격 · 그려지는 시간(초)
 const C = { y: '#ffcf5a', g: '#5fd38d', r: '#ff4d4d', b: '#7cc8ff' };
 
-// 경로: 천천히 그려진 뒤 흐름 점선
-function wirePath(pts, t, col) {
-  const d = 'M' + pts.map(p => p.join(' ')).join(' L');
-  return `<path d="${d}" pathLength="1" style="fill:none;stroke:${col};stroke-width:7;stroke-linecap:round;stroke-linejoin:round;opacity:.8;stroke-dasharray:1;stroke-dashoffset:1;animation:fwd ${DR}s ease-in-out ${t}s forwards"/>` +
-    `<g style="opacity:0;animation:fin .4s linear ${t + DR}s forwards"><path class="flow elec" d="${d}" style="stroke:#fff;stroke-width:3"/></g>`;
+// 시간 창: ts 에 나타나고 te 에 사라짐
+function win(s, ts, te, fd = 0.35) {
+  if (ts > 0.01) s = `<g style="opacity:0;animation:fin ${fd}s linear ${ts.toFixed(2)}s forwards">${s}</g>`;
+  if (te != null) s = `<g style="animation:fout ${fd}s linear ${te.toFixed(2)}s forwards">${s}</g>`;
+  return s;
 }
-// 접점: [x, y, 'h'|'v', 반길이, 'a'|'b', 계전기]
-function contact([x, y, dir, hl, k], on, t) {
-  const closed = k === 'a' ? on : !on, h = dir === 'h';
-  const off = h ? [0, -14] : [14, 0];
+// 경로: 천천히 그려진 뒤 흐름 점선 (dead = 끊긴 회로 → 빨강)
+const pd = pts => 'M' + pts.map(p => p.join(' ')).join(' L');
+function wirePath(pts, t, col, dead) {
+  const d = pd(pts), c = dead ? C.r : col;
+  return `<path d="${d}" pathLength="1" style="fill:none;stroke:${c};stroke-width:7;stroke-linecap:round;stroke-linejoin:round;opacity:.8;stroke-dasharray:1;stroke-dashoffset:1;animation:fwd ${DR}s ease-in-out ${t}s forwards"/>` +
+    `<g style="opacity:0;animation:fin .4s linear ${t + DR}s forwards"><path class="flow elec" d="${d}" style="stroke:${dead ? '#ffc2c2' : '#fff'};stroke-width:3"/></g>`;
+}
+// 상태가 바뀐 뒤 덮어 그리는 경로 (흐름 계속 · 색만 바뀜)
+const wireOver = (pts, col, dead) => { const d = pd(pts); return `<path d="${d}" style="fill:none;stroke:${dead ? C.r : col};stroke-width:8;stroke-linecap:round;stroke-linejoin:round"/><path class="flow elec" d="${d}" style="stroke:${dead ? '#ffc2c2' : '#fff'};stroke-width:3"/>`; };
+// 접점: [x, y, 'h'|'v', 반길이, 'a'|'b', 계전기] — segs: [{on, ts, te}]
+function contact([x, y, dir, hl, k], segs) {
+  const h = dir === 'h', off = h ? [0, -14] : [14, 0];
   const pa = h ? `x="${x - hl - 10}" y="${y - 15}" width="${2 * hl + 20}" height="25"` : `x="${x - 15}" y="${y - hl - 10}" width="25" height="${2 * hl + 20}"`;
   const tm = h ? [[x - hl, y], [x + hl, y]] : [[x, y - hl], [x, y + hl]];
   const bar = h ? [x - hl - 8, y, x + hl + 8, y] : [x, y - hl - 8, x, y + hl + 8];
-  const bo = closed ? [0, 0] : off;
-  let mv = '';
-  if (t !== null && t !== undefined) { const from = closed ? off : [-off[0], -off[1]]; mv = `--dx:${from[0]}px;--dy:${from[1]}px;animation:ctmv .7s ease-out ${t}s backwards;`; }
   let s = `<rect ${pa} style="fill:#000"/>` + tm.map(([cx, cy]) => `<circle cx="${cx}" cy="${cy}" r="7" style="fill:#000;stroke:#d8dde2;stroke-width:2.6"/>`).join('');
-  s += `<line x1="${bar[0] + bo[0]}" y1="${bar[1] + bo[1]}" x2="${bar[2] + bo[0]}" y2="${bar[3] + bo[1]}" style="stroke:${closed ? C.y : '#e9eef3'};stroke-width:5;stroke-linecap:round;${mv}"/>`;
+  segs.forEach((g, i) => {
+    const closed = k === 'a' ? g.on : !g.on, bo = closed ? [0, 0] : off;
+    let mv = '';
+    if (i > 0 || g.ts > 0.01) { const from = closed ? off : [-off[0], -off[1]]; mv = `--dx:${from[0]}px;--dy:${from[1]}px;animation:ctmv .7s ease-out ${g.ts.toFixed(2)}s backwards;`; }
+    s += win(`<line x1="${bar[0] + bo[0]}" y1="${bar[1] + bo[1]}" x2="${bar[2] + bo[0]}" y2="${bar[3] + bo[1]}" style="stroke:${closed ? C.y : '#e9eef3'};stroke-width:5;stroke-linecap:round;${mv}"/>`, i ? g.ts : 0, g.te, 0.05);
+  });
   if (k === 'b') s += h ? `<line x1="${x - 6}" y1="${y + 10}" x2="${x + 6}" y2="${y - 10}" style="stroke:#8a939b;stroke-width:1.6"/>` : `<line x1="${x - 10}" y1="${y - 6}" x2="${x + 10}" y2="${y + 6}" style="stroke:#8a939b;stroke-width:1.6"/>`;
   return s;
 }
-// 코일 · 램프: [x, y, 이름, 반지름, 램프색]
 // 전환 접점: [공통 x, y, 위 x, y, 아래 x, y, 계전기] — 여자되면 위쪽 단자로
-function tcontact([cx, cy, ux, uy, lx, ly], on, t) {
-  const [tx, ty] = on ? [ux, uy] : [lx, ly], a1 = Math.atan2(uy - cy, ux - cx), a2 = Math.atan2(ly - cy, lx - cx);
-  const da = ((on ? a2 - a1 : a1 - a2) * 180 / Math.PI).toFixed(1);
-  const minx = Math.min(cx, ux, lx) - 9, maxx = Math.max(cx, ux, lx) + 12, miny = Math.min(cy, uy, ly) - 9, maxy = Math.max(cy, uy, ly) + 9;
-  const mv = t !== null && t !== undefined ? `transform-box:view-box;transform-origin:${cx}px ${cy}px;--a:${da}deg;animation:ctrot .7s ease-out ${t}s backwards;` : '';
-  return `<line x1="${cx}" y1="${cy}" x2="${(cx + (lx - cx) * 1.7).toFixed(1)}" y2="${(cy + (ly - cy) * 1.7).toFixed(1)}" style="stroke:#000;stroke-width:10;stroke-linecap:round"/>` + [[cx, cy], [ux, uy], [lx, ly]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="6" style="fill:#000;stroke:#d8dde2;stroke-width:2.4"/>`).join('') +
-    `<line x1="${cx}" y1="${cy}" x2="${(cx + (tx - cx) * 1.25).toFixed(1)}" y2="${(cy + (ty - cy) * 1.25).toFixed(1)}" style="stroke:${C.y};stroke-width:4.5;stroke-linecap:round;${mv}"/>`;
+function tcontact([cx, cy, ux, uy, lx, ly], segs) {
+  const a1 = Math.atan2(uy - cy, ux - cx), a2 = Math.atan2(ly - cy, lx - cx);
+  let s = `<line x1="${cx}" y1="${cy}" x2="${(cx + (lx - cx) * 1.7).toFixed(1)}" y2="${(cy + (ly - cy) * 1.7).toFixed(1)}" style="stroke:#000;stroke-width:10;stroke-linecap:round"/>` + [[cx, cy], [ux, uy], [lx, ly]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="6" style="fill:#000;stroke:#d8dde2;stroke-width:2.4"/>`).join('');
+  segs.forEach((g, i) => {
+    const [tx, ty] = g.on ? [ux, uy] : [lx, ly];
+    const da = ((g.on ? a2 - a1 : a1 - a2) * 180 / Math.PI).toFixed(1);
+    const mv = (i > 0 || g.ts > 0.01) ? `transform-box:view-box;transform-origin:${cx}px ${cy}px;--a:${da}deg;animation:ctrot .7s ease-out ${g.ts.toFixed(2)}s backwards;` : '';
+    s += win(`<line x1="${cx}" y1="${cy}" x2="${(cx + (tx - cx) * 1.25).toFixed(1)}" y2="${(cy + (ty - cy) * 1.25).toFixed(1)}" style="stroke:${C.y};stroke-width:4.5;stroke-linecap:round;${mv}"/>`, i ? g.ts : 0, g.te, 0.05);
+  });
+  return s;
 }
 const xmark = ([x, y]) => `<path d="M${x - 22} ${y - 22} L${x + 22} ${y + 22} M${x + 22} ${y - 22} L${x - 22} ${y + 22}" style="stroke:${C.r};stroke-width:6;stroke-linecap:round"/>`;
-const coil = ([x, y, , rad = 30, lc], on, t) => on ? `<circle cx="${x}" cy="${y}" r="${rad}" style="fill:${lc || 'rgba(95,211,141,.3)'};stroke:${lc ? '#fff' : C.g};stroke-width:3;opacity:0;animation:fin .5s ease ${t || 0}s forwards"/>` : '';
+// 코일 · 램프: [x, y, 이름, 반지름, 램프색] — 여자: 초록 빛 + 맥동 + 퍼지는 고리 / 무여자(떨어짐): 빨간 고리
+function coil([x, y, , rad = 30, lc], segs) {
+  let s = '';
+  segs.forEach((g, i) => {
+    const fo = 'transform-box:fill-box;transform-origin:center;';
+    if (g.on) {
+      const col = lc ? '#fff' : C.g, fill = lc || 'rgba(95,211,141,.32)';
+      s += win(`<circle cx="${x}" cy="${y}" r="${rad}" style="fill:${fill};stroke:${col};stroke-width:3.5;${fo}animation:cpul 1s ease-in-out infinite"/>` +
+        `<circle cx="${x}" cy="${y}" r="${rad}" style="fill:none;stroke:${lc ? '#ffe9a8' : C.g};stroke-width:3;${fo}animation:crip 1.4s ease-out infinite"/>`, g.ts, g.te, 0.4);
+    } else if (i > 0) {
+      s += win(`<circle cx="${x}" cy="${y}" r="${rad}" style="fill:rgba(255,77,77,.14);stroke:${C.r};stroke-width:3.5;stroke-dasharray:7 5"/>` +
+        `<circle cx="${x}" cy="${y}" r="${rad}" style="fill:none;stroke:${C.r};stroke-width:4;${fo}opacity:0;animation:cdrop 1s ease-out ${g.ts.toFixed(2)}s 2"/>`, g.ts, g.te, 0.3);
+    }
+  });
+  return s;
+}
+// 이름 · 상태말
+const NM = { N2: 'ATSN2', COS: 'ATSCOS', ON: 'ON등', OFF: 'OFF등', DC: 'DC등', PG: 'Pattern Gen.', ASO: 'ASO등' };
+const WD = { N2: ['투입', '차단'], COS: ['취급', '복귀'], PG: ['동작', '정지'], BELL: ['울림', '멈춤'], CHIME: ['울림', '멈춤'] };
+const lampOf = (F, n) => (F.co || []).some(c => c[2] === n && c[4]);
+const word = (F, n, on) => (WD[n] || (lampOf(F, n) ? ['점등', '소등'] : ['여자', '무여자']))[on ? 0 : 1];
+// 점과 꺾은선 사이 거리
+function dist(p, pts) {
+  let m = 1e9;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const [ax, ay] = pts[i], [bx, by] = pts[i + 1], dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy;
+    const u = L ? Math.max(0, Math.min(1, ((p[0] - ax) * dx + (p[1] - ay) * dy) / L)) : 0;
+    m = Math.min(m, Math.hypot(ax + u * dx - p[0], ay + u * dy - p[1]));
+  }
+  return m;
+}
+// 글자 폭 대강 (한글 넓게)
+const tw = (s, f) => [...s].reduce((a, ch) => a + (ch.charCodeAt(0) > 0x2e80 ? f * 1.02 : f * 0.6), 0);
 
 function render(fk, S) {
   const F = FIG[fk], key = S['f' + fk] || F.def, sc = F.sc[key] || F.sc[F.def];
-  const s = Math.min(1560 / F.w, 690 / F.h), ox = (1600 - F.w * s) / 2, oy = 52;
+  const s = Math.min(1560 / F.w, 640 / F.h), ox = (1600 - F.w * s) / 2, oy = 50;
   let h = T(24, 30, F.title, 'ttl') + T(1576, 30, sc.n, 'lbl b', 'end', `style="fill:${C.y}"`);
   h += `<g transform="translate(${ox.toFixed(1)} ${oy}) scale(${s.toFixed(4)})"><image href="${F.img}" x="0" y="0" width="${F.w}" height="${F.h}"/>`;
-  const seq = sc.seq || [], pre = new Set(sc.pre || []), tOn = {};
-  seq.forEach((g, i) => (g.on || []).forEach(n => { tOn[n.replace(/^-/, '')] = i * GD + (g.p && g.p.length ? DR : 0.2); }));
-  const ch = seq.flatMap(g => g.on || []);
-  const isOn = n => { const last = ch.filter(x => x.replace(/^-/, '') === n).pop(); return last ? !last.startsWith('-') : pre.has(n); };
-  seq.forEach((g, i) => (g.p || []).forEach(id => { const pts = F.P[id]; if (pts) h += wirePath(pts, i * GD, g.c || C.y); else console.warn('ATS path?', fk, id); }));
-  (F.ct || []).forEach(c => h += contact(c, isOn(c[5]), tOn[c[5]]));
-  (F.tc || []).forEach(c => h += tcontact(c, isOn(c[6]), tOn[c[6]]));
-  (F.co || []).forEach(c => { const cc = c.length < 4 && F.cr ? [c[0], c[1], c[2], F.cr] : c; h += coil(cc, isOn(c[2]), tOn[c[2]]); });
+  const seq = sc.seq || [], pre = new Set(sc.pre || []);
+  // 계전기 사건 시간표
+  const ev = [];
+  seq.forEach((g, i) => (g.on || []).forEach(n => ev.push({ t: i * GD + (g.p && g.p.length ? DR : 0.2), n: n.replace(/^-/, ''), on: !n.startsWith('-') })));
+  ev.sort((a, b) => a.t - b.t);
+  const stAt = (n, t) => { let v = pre.has(n); ev.forEach(e => { if (e.n === n && e.t <= t + 1e-3) v = e.on; }); return v; };
+  const segsOf = n => { const r = [{ on: pre.has(n), ts: 0, te: null }]; ev.forEach(e => { if (e.n === n && e.on !== r[r.length - 1].on) { r[r.length - 1].te = e.t; r.push({ on: e.on, ts: e.t, te: null }); } }); return r; };
+  // 경로마다: 지나가는 접점 · 코일을 찾아 끊김 판정
+  const drawP = (id, pts, t0, col, instant) => {
+    const tEnd = instant ? 0 : t0 + DR;
+    const deps = [];
+    (F.ct || []).forEach(c => { if (dist([c[0], c[1]], pts) < 7) deps.push({ n: c[5], need: c[4] === 'a' }); });
+    (F.tc || []).forEach(c => { const dc = dist([c[0], c[1]], pts), du = dist([c[2], c[3]], pts), dl = dist([c[4], c[5]], pts); if (dc < 8 && du < 8 && dl >= 8) deps.push({ n: c[6], need: true }); else if (dc < 8 && dl < 8 && du >= 8) deps.push({ n: c[6], need: false }); });
+    (F.co || []).forEach(c => { if (dist([c[0], c[1]], pts) < 4) deps.push({ n: c[2], coil: true }); });
+    // 코일: 여자 상태에서 떨어지면 끊김
+    const alive = t => deps.every(d => d.coil ? !(!stAt(d.n, t) && ev.some(e => e.n === d.n && !e.on && e.t <= t + 1e-3 && e.t >= t0 - 1e-3)) : stAt(d.n, t) === d.need);
+    const forcedRed = col === C.r;
+    const a0 = forcedRed || alive(tEnd);
+    if (instant && !a0) return;
+    h += instant ? wireOver(pts, col, false) : wirePath(pts, t0, col, !a0);
+    const ts = [...new Set(ev.filter(e => e.t > tEnd + 1e-3 && deps.some(d => d.n === e.n)).map(e => e.t))].sort((x, y) => x - y);
+    let cur = a0; const segs = [];
+    ts.forEach(t => { const a = forcedRed || alive(t); if (a !== cur) { if (segs.length) segs[segs.length - 1].te = t; segs.push({ a, ts: t, te: null }); cur = a; } });
+    segs.forEach(sg => h += win(wireOver(pts, col, !sg.a), sg.ts, sg.te, 0.5));
+  };
+  // 처음부터 여자된 계전기에 전기를 주던 길 (처음 상태)
+  const seqIds = new Set(seq.flatMap(g => g.p || []));
+  Object.entries(F.P).forEach(([id, pts]) => { if (!seqIds.has(id) && (F.co || []).some(c => pre.has(c[2]) && dist([c[0], c[1]], pts) < 4)) drawP(id, pts, 0, C.y, true); });
+  seq.forEach((g, i) => (g.p || []).forEach(id => { const pts = F.P[id]; if (!pts) console.warn('ATS path?', fk, id); else drawP(id, pts, i * GD, g.c || C.y, false); }));
+  (F.ct || []).forEach(c => h += contact(c, segsOf(c[5])));
+  (F.tc || []).forEach(c => h += tcontact(c, segsOf(c[6])));
+  (F.co || []).forEach(c => { const cc = c.length < 4 && F.cr ? [c[0], c[1], c[2], F.cr] : c; h += coil(cc, segsOf(c[2])); });
   (sc.x || []).forEach(m => h += xmark(m));
-  return h + '</g>';
+  h += '</g>';
+  // 아래 상황 표시줄: 계전기가 바뀔 때마다 하나씩 나타남
+  const fs = 17, y = 724; let x = 24;
+  const chip = (txt, col, bg, t) => {
+    const w = tw(txt, fs) + 22; if (x + w > 1580) return '';
+    const r = win(`<rect x="${x}" y="${y - 19}" width="${w.toFixed(0)}" height="30" rx="4" style="fill:${bg};stroke:${col};stroke-width:1.5"/><text x="${(x + 11).toFixed(0)}" y="${y + 2}" style="fill:${col};font-size:${fs}px;font-weight:700">${txt}</text>`, t, null, 0.4);
+    x += w + 8; return r;
+  };
+  const arrow = t => { const r = win(`<text x="${x}" y="${y + 2}" style="fill:#8a939b;font-size:${fs}px">▶</text>`, t, null, 0.4); x += 24; return r; };
+  h += `<text x="${x}" y="${y + 2}" style="fill:#8a939b;font-size:15px">상황</text>`; x += 50;
+  if (pre.size) h += chip('처음: ' + [...pre].map(n => (NM[n] || n) + ' ' + word(F, n, true)).join(' · '), '#c9d1d9', 'rgba(255,255,255,.05)', 0);
+  let lastT = -1;
+  ev.forEach(e => {
+    if (stAt(e.n, e.t - 0.01) === e.on && e.t > 0.3) return;   // 바뀌지 않은 사건은 빼기
+    if (x > 24 + 50 + 2) h += e.t === lastT ? '' : arrow(e.t);
+    h += chip((NM[e.n] || e.n) + ' ' + word(F, e.n, e.on), e.on ? C.g : C.r, e.on ? 'rgba(95,211,141,.12)' : 'rgba(255,77,77,.14)', e.t);
+    lastT = e.t;
+  });
+  return h;
 }
 
-const TOP = [];
+const ORDER = [];
 const add = (fk, def, ic, name) => {
-  const F = FIG[fk]; F.def = def;
-  window.OVCTL['f' + fk] = { scene: 'af' + fk, label: '상황', def, opts: Object.entries(F.sc).map(([k, v]) => [k, v.b || v.n]) };
-  SC['af' + fk] = { cams: { full: [800, 380, 1600] }, sigx: S => S['f' + fk] || def, build: S => render(fk, S) };
-  TOP.push({ id: 'af' + fk, tab: 'sig', ic, name, scene: 'af' + fk, ctl: ['ov_f' + fk], pins: [], no3d: true,
-    steps: Object.entries(F.sc).map(([k, v]) => ({ set: { ['f' + fk]: k }, cap: v.n, dur: Math.round(Math.max(6000, (v.seq || []).length * GD * 1000 + 4000)), focus: [] })) });
+  const F = FIG[fk]; F.def = def; F.ic = ic; F.name = name;
+  window.OVCTL['f' + fk] = { scene: 'atsfig', label: '상황 (' + ic + ')', def, opts: Object.entries(F.sc).map(([k, v]) => [k, v.b || v.n]) };
+  ORDER.push(fk);
 };
 
 /* =========================================================
@@ -391,9 +475,15 @@ FIG['28'] = {
 };
 add('28', 'ok', '7-28', '그림 7-28 비상제동(안전 LOOP) 회로');
 
-/* ---------- 신호 탭에 붙이기 (열차자동방호 다음) ---------- */
+/* ---------- 하나의 항목으로: 그림은 아래 버튼에서 고름 ---------- */
+ORDER.sort();
+const fkOf = S => FIG[S.atsfig] ? S.atsfig : '12';
+window.OVCTL.atsfig = { scene: 'atsfig', label: '그림', def: '12', rebuild: true, opts: ORDER.map(k => [k, FIG[k].ic]) };
+SC.atsfig = { cams: { full: [800, 380, 1600] }, sigx: S => fkOf(S) + ':' + (S['f' + fkOf(S)] || FIG[fkOf(S)].def), build: S => render(fkOf(S), S) };
+const topic = { id: 'atsfig', tab: 'sig', ic: 'ATS', name: 'ATS 회로도 (그림 7-9 ~ 7-28)', scene: 'atsfig', pins: [], no3d: true,
+  get ctl() { return ['ov_atsfig', 'ov_f' + fkOf(window.__S || {})]; },
+  steps: ORDER.map(k => { const F = FIG[k], sc = F.sc[F.def]; return { set: { atsfig: k, ['f' + k]: F.def }, cap: F.name + ' — ' + sc.n, dur: Math.round(Math.max(7000, (sc.seq || []).length * GD * 1000 + 5000)), focus: [] }; }) };
 const i = TOPICS.findIndex(t => t.id === 'safety');
-TOP.sort((a, b) => a.id < b.id ? -1 : 1);
-TOPICS.splice(i < 0 ? TOPICS.length : i + 1, 0, ...TOP);
+TOPICS.splice(i < 0 ? TOPICS.length : i + 1, 0, topic);
 window.ATS_ADD = add;
 })();

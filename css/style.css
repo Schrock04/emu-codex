@@ -577,3 +577,5 @@ html.touchdev .cap{padding-right:42px}
 @keyframes fwd{to{stroke-dashoffset:0}}@keyframes fin{to{opacity:1}}
 @keyframes ctmv{from{transform:translate(var(--dx),var(--dy))}}
 @keyframes ctrot{from{transform:rotate(var(--a))}}
+
+@keyframes fout{to{opacity:0}}@keyframes cpul{0%,100%{transform:scale(1)}50%{transform:scale(1.12)}}@keyframes crip{from{transform:scale(1);opacity:.9}to{transform:scale(1.9);opacity:0}}@keyframes cdrop{from{transform:scale(1);opacity:1}to{transform:scale(2.2);opacity:0}}

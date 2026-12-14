@@ -170,6 +170,7 @@ function applySet(o) {
   if ('door' in o) S.door = o.door && S.v < 0.5;
   if ('mode' in o) setMode(o.mode, true);
   ['regen', 'sys', 'mcb', 'occ', 'cat', 'panUp', 'acmOn', 'air', 'blk', 'drv', 'ttype', 'psdObs', 'sw', 'swDir', 'swLock', 'ptype', 'swRun', 'atsM', 'atsAsp', ...Object.keys(window.OVCTL || {})].forEach(k => { if (k in o) S[k] = o[k]; });
+  if (Object.entries(window.OVCTL || {}).some(([k, c]) => c.rebuild && k in o)) renderPanel();
   if ('dead' in o) startDead(o.dead);
   if ('swRun' in o && window.SWRUN) SWRUN(o.swRun);
   S.dirty = true; syncPanel();
@@ -483,7 +484,7 @@ $('#panel').addEventListener('click', e => {
   /* 화면 구성을 바꾸는 버튼: 확대 상태였으면 전체 화면으로 (설명 박스도 닫음) */
   if (/^(pt-|drv-|ttype-|atsm-|dir-|lock-|run-go|cat-|ov-)/.test(a)) { S.playing = false; syncPlayBtn(); hideCap(); S.capOff = true; S.focus = []; applyFocus(); setCam('full'); }
   if (a.startsWith('drv-')) S.drv = a.slice(4);
-  if (a.startsWith('ov-')) { const [, k, v] = a.split('-'); S[k] = v; S.dirty = true; const sc = OVCTL[k] && OVCTL[k].scene; if (sc && S.scene !== sc) goScene(sc, 'full'); if (V3D.isOpen()) setTimeout(() => open3d(model3d()), 0); }
+  if (a.startsWith('ov-')) { const [, k, v] = a.split('-'); S[k] = v; S.dirty = true; if (OVCTL[k] && OVCTL[k].rebuild) renderPanel(); const sc = OVCTL[k] && OVCTL[k].scene; if (sc && S.scene !== sc) goScene(sc, 'full'); if (V3D.isOpen()) setTimeout(() => open3d(model3d()), 0); }
   if (a.startsWith('atsm-')) { S.atsM = a.slice(5); S.atsT = 0; S.atsRx = null; if (S.scene !== 'ats') goScene('ats', 'full'); }
   if (a.startsWith('asp-')) { S.atsAsp = a.slice(4); S.atsRx = null; }
   if (a === 'sim-pause') SIMCTL.pause = !SIMCTL.pause;
