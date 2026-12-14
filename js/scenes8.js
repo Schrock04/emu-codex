@@ -22,6 +22,13 @@ function wirePath(pts, t, col, dead) {
     `<g style="opacity:0;animation:fin .4s linear ${t + DR}s forwards"><path class="flow elec" d="${d}" style="stroke:${dead ? '#ffc2c2' : '#fff'};stroke-width:3"/></g>`;
 }
 // 상태가 바뀐 뒤 덮어 그리는 경로 (흐름 계속 · 색만 바뀜)
+// 끊긴(빨간) 회로: 3초 뒤 전기를 받던 쪽(경로 시작)부터 서서히 지워짐
+const RED_HOLD = 3, RED_ERASE = 2;
+let mid = 0;
+function eraseFrom(inner, pts, t) {
+  const id = 'aer' + (++mid);
+  return `<mask id="${id}" maskUnits="userSpaceOnUse" x="-5000" y="-5000" width="20000" height="20000"><path d="${pd(pts)}" pathLength="1" style="fill:none;stroke:#fff;stroke-width:18;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:1 1;animation:ers ${RED_ERASE}s ease-in-out ${(t + RED_HOLD).toFixed(2)}s forwards"/></mask><g mask="url(#${id})">${inner}</g>`;
+}
 const wireOver = (pts, col, dead) => { const d = pd(pts); return `<path d="${d}" style="fill:none;stroke:${dead ? C.r : col};stroke-width:8;stroke-linecap:round;stroke-linejoin:round"/><path class="flow elec" d="${d}" style="stroke:${dead ? '#ffc2c2' : '#fff'};stroke-width:3"/>`; };
 // 접점: [x, y, 'h'|'v', 반길이, 'a'|'b', 계전기] — segs: [{on, ts, te}]
 function contact([x, y, dir, hl, k], segs) {
@@ -112,11 +119,13 @@ function render(fk, S) {
     const forcedRed = col === C.r;
     const a0 = forcedRed || alive(tEnd);
     if (instant && !a0) return;
-    h += instant ? wireOver(pts, col, false) : wirePath(pts, t0, col, !a0);
     const ts = [...new Set(ev.filter(e => e.t > tEnd + 1e-3 && deps.some(d => d.n === e.n)).map(e => e.t))].sort((x, y) => x - y);
     let cur = a0; const segs = [];
     ts.forEach(t => { const a = forcedRed || alive(t); if (a !== cur) { if (segs.length) segs[segs.length - 1].te = t; segs.push({ a, ts: t, te: null }); cur = a; } });
-    segs.forEach(sg => h += win(wireOver(pts, col, !sg.a), sg.ts, sg.te, 0.5));
+    // 살아 있던 바탕 길은 끊긴 덮개가 다 나타난 뒤 치움 (빨강이 지워질 때 노랑이 다시 보이지 않게)
+    const baseTe = a0 && segs.length ? segs[0].ts + 0.5 : null;
+    h += win(instant ? wireOver(pts, col, false) : (a0 ? wirePath(pts, t0, col, false) : eraseFrom(wirePath(pts, t0, col, true), pts, tEnd)), 0, baseTe, 0.1);
+    segs.forEach(sg => h += win(sg.a ? wireOver(pts, col, false) : eraseFrom(wireOver(pts, col, true), pts, sg.ts), sg.ts, sg.te, 0.5));
   };
   // 처음부터 여자된 계전기에 전기를 주던 길 (처음 상태)
   const seqIds = new Set(seq.flatMap(g => g.p || []));
