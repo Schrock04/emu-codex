@@ -135,7 +135,12 @@ function render(fk, S) {
   (F.tc || []).forEach(c => h += tcontact(c, segsOf(c[6])));
   (F.co || []).forEach(c => { const cc = c.length < 4 && F.cr ? [c[0], c[1], c[2], F.cr] : c; h += coil(cc, segsOf(c[2])); });
   (sc.x || []).forEach(m => h += xmark(m));
+  // 이름 누르면 설명 (교재 그림 속 글자 위치)
+  ((window.ATSLB || {})[fk] || []).map((l, i) => [l, i]).sort((x, y) => y[0][2] * y[0][3] - x[0][2] * x[0][3]).forEach(([l, i]) => h += `<rect class="atslb" data-ats="${fk}:${i}" x="${l[0] - 3}" y="${l[1] - 3}" width="${l[2] + 6}" height="${l[3] + 6}" rx="4"/>`);
   h += '</g>';
+  // 설명창이 쓸 상황 끝 상태
+  const used = new Set([...pre, ...ev.map(e => e.n)]), fin = new Set([...used].filter(n => stAt(n, 1e9)));
+  window.ATS_NOW = { fk, sc: sc.b || sc.n, used, fin };
   // 아래 상황 표시줄: 계전기가 바뀔 때마다 하나씩 나타남
   const fs = 17, y = 724; let x = 24;
   const chip = (txt, col, bg, t) => {
@@ -505,4 +510,65 @@ const topic = { id: 'atsfig', tab: 'sig', ic: 'ATS', name: 'ATS 회로도 (그�
 const i = TOPICS.findIndex(t => t.id === 'safety');
 TOPICS.splice(i < 0 ? TOPICS.length : i + 1, 0, topic);
 window.ATS_ADD = add;
+
+/* ---------- 이름 누르면 설명창 ---------- */
+const KIND = {
+  a: ['a접점', '코일이 여자되면 닫히고, 무여자면 열려 있는 접점 (메이크 접점).'],
+  b: ['b접점', '코일이 무여자일 때 닫혀 있고, 여자되면 열리는 접점 (브레이크 접점).'],
+  t: ['전환 접점', '무여자면 아래(b)쪽, 여자되면 위(a)쪽 단자로 넘어가는 접점.'],
+  c: ['계전기 코일', '전기가 흐르면 여자되어 이 계전기의 a접점은 닫고 b접점은 연다.'],
+  sw: ['스위치 · 차단기', '사람이 취급하거나 조건에 따라 열고 닫힌다.'],
+  lp: ['표시등 · 경보', ''], dv: ['장치', ''], wr: ['전선', ''],
+};
+const SCN = { ATSN2R: 'N2R', ATSN2: 'N2', ATSCOS: 'COS' };
+function normTxt(kind, nm) {
+  if (nm == null) return '';
+  if (typeof nm === 'string') {
+    if (kind === 'a') return nm + ' — 코일이 여자일 때만 이 접점이 닫힘';
+    if (kind === 'b') return nm + ' — 코일이 무여자일 때만 이 접점이 닫힘';
+    return nm;
+  }
+  const on = !!nm;
+  if (kind === 'c') return on ? '<b class="g">여자</b>' : '<b class="r">무여자</b>';
+  if (kind === 'a') return `코일 ${on ? '여자' : '무여자'} → 이 a접점은 ${on ? '<b class="g">닫힘</b> (전기 통함)' : '<b class="r">열림</b> (전기 끊김)'}`;
+  if (kind === 'b') return `코일 ${on ? '여자' : '무여자'} → 이 b접점은 ${on ? '<b class="r">열림</b> (전기 끊김)' : '<b class="g">닫힘</b> (전기 통함)'}`;
+  if (kind === 't') return `코일 ${on ? '여자 → 위(a)쪽' : '무여자 → 아래(b)쪽'}에 붙어 있음`;
+  return on ? '여자 · 동작' : '무여자 · 꺼짐';
+}
+function nowTxt(kind, key) {
+  const N = window.ATS_NOW; if (!N || !key) return '';
+  const n = SCN[key] || key; if (!N.used.has(n)) return '';
+  const on = N.fin.has(n), lamp = kind === 'lp';
+  const bell = /BELL|CHIME/.test(key);
+  let t = lamp ? (on ? (bell ? '울림' : '켜짐') : (bell ? '멈춤' : '꺼짐')) : (on ? '여자' : '무여자');
+  if (kind === 'a') t += ` → a접점 ${on ? '닫힘' : '열림'}`;
+  if (kind === 'b') t += ` → b접점 ${on ? '열림' : '닫힘'}`;
+  if (kind === 't') t += on ? ' → 위(a)쪽' : ' → 아래(b)쪽';
+  return `<div class="ap-row"><span>지금 상황 (${N.sc}) 끝</span><p>${t}</p></div>`;
+}
+function showPop(fk, i, x, y) {
+  const l = ((window.ATSLB || {})[fk] || [])[i]; if (!l) return;
+  const [, , , , name, kind, k0] = l, key = k0 || (window.ATSKEY && ATSKEY(name)), D = (window.ATSDEV || {})[key] || {};
+  const K = KIND[kind] || ['', ''];
+  let el = document.getElementById('atspop');
+  if (!el) { el = document.createElement('div'); el.id = 'atspop'; document.body.appendChild(el); }
+  const nt = normTxt(kind, D.nm);
+  el.innerHTML = `<button class="ap-x" aria-label="닫기">×</button><div class="ap-h"><b>${name}</b>${K[0] ? `<em>${K[0]}</em>` : ''}</div>` +
+    (D.n && D.n !== name ? `<div class="ap-n">${D.n}</div>` : '') + (D.d ? `<p class="ap-d">${D.d}</p>` : '<p class="ap-d">교재에 이 기기의 설명이 따로 없어요.</p>') +
+    (K[1] ? `<div class="ap-row"><span>${K[0]}이란</span><p>${K[1]}</p></div>` : '') +
+    (nt ? `<div class="ap-row"><span>평상시</span><p>${nt}</p></div>` : '') + nowTxt(kind, key);
+  el.style.display = 'block';
+  const W = el.offsetWidth, H = el.offsetHeight;
+  el.style.left = Math.max(8, Math.min(innerWidth - W - 8, x + 14)) + 'px';
+  el.style.top = Math.max(8, Math.min(innerHeight - H - 8, y + 14)) + 'px';
+  document.querySelectorAll('.atslb.sel').forEach(r => r.classList.remove('sel'));
+  const r = document.querySelector(`.atslb[data-ats="${fk}:${i}"]`); if (r) r.classList.add('sel');
+}
+const hidePop = () => { const el = document.getElementById('atspop'); if (el) el.style.display = 'none'; document.querySelectorAll('.atslb.sel').forEach(r => r.classList.remove('sel')); };
+document.addEventListener('click', e => {
+  const r = e.target.closest && e.target.closest('.atslb');
+  if (r) { e.stopPropagation(); e.preventDefault(); const [fk, i] = r.dataset.ats.split(':'); showPop(fk, +i, e.clientX, e.clientY); return; }
+  if (e.target.closest && e.target.closest('#atspop')) { if (e.target.closest('.ap-x')) hidePop(); return; }
+  hidePop();
+}, true);
 })();

@@ -581,3 +581,18 @@ html.touchdev .cap{padding-right:42px}
 @keyframes fout{to{opacity:0}}@keyframes cpul{0%,100%{transform:scale(1)}50%{transform:scale(1.12)}}@keyframes crip{from{transform:scale(1);opacity:.9}to{transform:scale(1.9);opacity:0}}@keyframes cdrop{from{transform:scale(1);opacity:1}to{transform:scale(2.2);opacity:0}}
 #scene.apause *{animation-play-state:paused!important}
 @keyframes ers{from{stroke-dashoffset:0}to{stroke-dashoffset:-1}}
+.atslb{fill:transparent;stroke:none;cursor:pointer;pointer-events:all}
+.atslb:hover{fill:rgba(255,207,90,.14);stroke:#ffcf5a;stroke-width:2;stroke-dasharray:5 3}
+.atslb.sel{fill:rgba(255,207,90,.2);stroke:#ffcf5a;stroke-width:2.5}
+#atspop{position:fixed;z-index:60;display:none;width:340px;max-width:calc(100vw - 16px);background:#0b0d0f;border:1px solid #ffcf5a;padding:12px 14px 10px;color:#d8dde2;font-size:13px;line-height:1.55;box-shadow:0 6px 24px rgba(0,0,0,.6)}
+#atspop .ap-x{position:absolute;right:6px;top:4px;background:none;border:0;color:#8a939b;font-size:20px;cursor:pointer;line-height:1}
+#atspop .ap-x:hover{color:#fff}
+#atspop .ap-h{display:flex;align-items:baseline;gap:8px;padding-right:20px}
+#atspop .ap-h b{font-size:17px;color:#ffcf5a}
+#atspop .ap-h em{font-style:normal;font-size:12px;border:1px solid #5a636b;padding:0 6px;color:#c9d1d9}
+#atspop .ap-n{color:#fff;margin:2px 0 6px}
+#atspop .ap-d{margin:0 0 8px;color:#c9d1d9}
+#atspop .ap-row{border-top:1px solid #22282d;padding:5px 0 2px;display:grid;grid-template-columns:92px 1fr;gap:6px}
+#atspop .ap-row span{color:#8a939b;font-size:12px}
+#atspop .ap-row p{margin:0}
+#atspop b.g{color:#5fd38d}#atspop b.r{color:#ff4d4d}
