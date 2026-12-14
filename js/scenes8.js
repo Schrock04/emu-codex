@@ -87,6 +87,8 @@ function dist(p, pts) {
 const tw = (s, f) => [...s].reduce((a, ch) => a + (ch.charCodeAt(0) > 0x2e80 ? f * 1.02 : f * 0.6), 0);
 
 function render(fk, S) {
+  if ((S.atsspd || '1') !== '0') S.atsLast = S.atsspd || '1';
+  const K = 1 / (+(S.atsLast || '1') || 1);   // 느리게: 시간 늘림
   const F = FIG[fk], key = S['f' + fk] || F.def, sc = F.sc[key] || F.sc[F.def];
   const s = Math.min(1560 / F.w, 640 / F.h), ox = (1600 - F.w * s) / 2, oy = 50;
   let h = T(24, 30, F.title, 'ttl') + T(1576, 30, sc.n, 'lbl b', 'end', `style="fill:${C.y}"`);
@@ -142,7 +144,9 @@ function render(fk, S) {
     h += chip((NM[e.n] || e.n) + ' ' + word(F, e.n, e.on), e.on ? C.g : C.r, e.on ? 'rgba(95,211,141,.12)' : 'rgba(255,77,77,.14)', e.t);
     lastT = e.t;
   });
-  return h;
+  // 배속: 모든 애니메이션 시간 · 지연을 K배
+  h = h.replace(/animation:[^;"]*/g, m => m.replace(/([\d.]+)s\b/g, (_, n) => (n * K).toFixed(2) + 's'));
+  return h.replace(/class="flow elec"([^>]*?)style="/g, `class="flow elec"$1style="animation-duration:${(0.9 * K).toFixed(2)}s;`);
 }
 
 const ORDER = [];
@@ -479,10 +483,16 @@ add('28', 'ok', '7-28', '그림 7-28 비상제동(안전 LOOP) 회로');
 ORDER.sort();
 const fkOf = S => FIG[S.atsfig] ? S.atsfig : '12';
 window.OVCTL.atsfig = { scene: 'atsfig', label: '그림', def: '12', rebuild: true, opts: ORDER.map(k => [k, FIG[k].ic]) };
-SC.atsfig = { cams: { full: [800, 380, 1600] }, sigx: S => fkOf(S) + ':' + (S['f' + fkOf(S)] || FIG[fkOf(S)].def), build: S => render(fkOf(S), S) };
+window.OVCTL.atsspd = { scene: 'atsfig', label: '흐름 속도', def: '1', opts: [['0', '❚❚ 정지'], ['0.2', '0.2배'], ['0.4', '0.4배'], ['0.6', '0.6배'], ['0.8', '0.8배'], ['1', '1배']] };
+const spdSig = S => {
+  const v = S.atsspd || '1'; if (v !== '0') S.atsLast = v;
+  const el = document.getElementById('scene'); if (el) el.classList.toggle('apause', v === '0' && S.scene === 'atsfig');
+  return S.atsLast || '1';
+};
+SC.atsfig = { cams: { full: [800, 380, 1600] }, sigx: S => fkOf(S) + ':' + (S['f' + fkOf(S)] || FIG[fkOf(S)].def) + ':' + spdSig(S), build: S => render(fkOf(S), S) };
 const topic = { id: 'atsfig', tab: 'sig', ic: 'ATS', name: 'ATS 회로도 (그림 7-9 ~ 7-28)', scene: 'atsfig', pins: [], no3d: true,
-  get ctl() { return ['ov_atsfig', 'ov_f' + fkOf(window.__S || {})]; },
-  steps: ORDER.map(k => { const F = FIG[k], sc = F.sc[F.def]; return { set: { atsfig: k, ['f' + k]: F.def }, cap: F.name + ' — ' + sc.n, dur: Math.round(Math.max(7000, (sc.seq || []).length * GD * 1000 + 5000)), focus: [] }; }) };
+  get ctl() { return ['ov_atsfig', 'ov_atsspd', 'ov_f' + fkOf(window.__S || {})]; },
+  steps: ORDER.map(k => { const F = FIG[k], sc = F.sc[F.def]; return { set: { atsfig: k, ['f' + k]: F.def }, cap: F.name + ' — ' + sc.n, base: Math.round(Math.max(7000, (sc.seq || []).length * GD * 1000 + 5000)), get dur() { return Math.round(this.base / (+((window.__S || {}).atsLast || '1') || 1)); }, focus: [] }; }) };
 const i = TOPICS.findIndex(t => t.id === 'safety');
 TOPICS.splice(i < 0 ? TOPICS.length : i + 1, 0, topic);
 window.ATS_ADD = add;
