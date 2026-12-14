@@ -16,10 +16,10 @@ function win(s, ts, te, fd = 0.35) {
 }
 // 경로: 천천히 그려진 뒤 흐름 점선 (dead = 끊긴 회로 → 빨강)
 const pd = pts => 'M' + pts.map(p => p.join(' ')).join(' L');
-function wirePath(pts, t, col, dead) {
+function wirePath(pts, t, col, dead, dur = DR) {
   const d = pd(pts), c = dead ? C.r : col;
-  return `<path d="${d}" pathLength="1" style="fill:none;stroke:${c};stroke-width:7;stroke-linecap:round;stroke-linejoin:round;opacity:.8;stroke-dasharray:1;stroke-dashoffset:1;animation:fwd ${DR}s ease-in-out ${t}s forwards"/>` +
-    `<g style="opacity:0;animation:fin .4s linear ${t + DR}s forwards"><path class="flow elec" d="${d}" style="stroke:${dead ? '#ffc2c2' : '#fff'};stroke-width:3"/></g>`;
+  return `<path d="${d}" pathLength="1" style="fill:none;stroke:${c};stroke-width:7;stroke-linecap:round;stroke-linejoin:round;opacity:.8;stroke-dasharray:1;stroke-dashoffset:1;animation:fwd ${dur.toFixed(2)}s linear ${t.toFixed(2)}s forwards"/>` +
+    `<g style="opacity:0;animation:fin .4s linear ${(t + dur).toFixed(2)}s forwards"><path class="flow elec" d="${d}" style="stroke:${dead ? '#ffc2c2' : '#fff'};stroke-width:3"/></g>`;
 }
 // 상태가 바뀐 뒤 덮어 그리는 경로 (흐름 계속 · 색만 바뀜)
 // 끊긴(빨간) 회로: 3초 뒤 전기를 받던 쪽(경로 시작)부터 서서히 지워짐
@@ -101,19 +101,51 @@ function render(fk, S) {
   let h = T(24, 30, F.title, 'ttl') + T(1576, 30, sc.n, 'lbl b', 'end', `style="fill:${C.y}"`);
   h += `<g transform="translate(${ox.toFixed(1)} ${oy}) scale(${s.toFixed(4)})"><image href="${F.img}" x="0" y="0" width="${F.w}" height="${F.h}"/>`;
   const seq = sc.seq || [], pre = new Set(sc.pre || []);
-  // 계전기 사건 시간표
-  const ev = [];
-  seq.forEach((g, i) => (g.on || []).forEach(n => ev.push({ t: i * GD + (g.p && g.p.length ? DR : 0.2), n: n.replace(/^-/, ''), on: !n.startsWith('-') })));
+  // ---- 경로 기하: 길이 비율 · 지나가는 접점 ----
+  const cumL = pts => { const c = [0]; for (let i = 1; i < pts.length; i++) c.push(c[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1])); return c; };
+  const fracOf = (pts, p) => { const c = cumL(pts), L = c[c.length - 1] || 1; let best = 1e9, f = 0;
+    for (let i = 0; i < pts.length - 1; i++) { const [ax, ay] = pts[i], [bx, by] = pts[i + 1], dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy;
+      const u = l2 ? Math.max(0, Math.min(1, ((p[0] - ax) * dx + (p[1] - ay) * dy) / l2)) : 0, d = Math.hypot(ax + u * dx - p[0], ay + u * dy - p[1]);
+      if (d < best) { best = d; f = (c[i] + u * Math.sqrt(l2)) / L; } }
+    return f; };
+  const subP = (pts, a, b) => { const c = cumL(pts), L = c[c.length - 1] || 1, A = a * L, B = b * L;
+    const at = D => { for (let i = 0; i < pts.length - 1; i++) if (D <= c[i + 1] + 1e-6) { const u = (D - c[i]) / ((c[i + 1] - c[i]) || 1); return [+(pts[i][0] + u * (pts[i + 1][0] - pts[i][0])).toFixed(1), +(pts[i][1] + u * (pts[i + 1][1] - pts[i][1])).toFixed(1)]; } return pts[pts.length - 1]; };
+    const o = [at(A)]; for (let i = 1; i < pts.length - 1; i++) if (c[i] > A + 1e-6 && c[i] < B - 1e-6) o.push(pts[i]); o.push(at(B)); return o; };
+  const geo = pts => { const deps = [];
+    (F.ct || []).forEach(c => { if (dist([c[0], c[1]], pts) < 7) deps.push({ n: c[5], need: c[4] === 'a', f: fracOf(pts, [c[0], c[1]]) }); });
+    (F.tc || []).forEach(c => { const dc = dist([c[0], c[1]], pts), du = dist([c[2], c[3]], pts), dl = dist([c[4], c[5]], pts);
+      if (dc < 8 && du < 8 && dl >= 8) deps.push({ n: c[6], need: true, f: fracOf(pts, [c[0], c[1]]) }); else if (dc < 8 && dl < 8 && du >= 8) deps.push({ n: c[6], need: false, f: fracOf(pts, [c[0], c[1]]) }); });
+    (F.co || []).forEach(c => { if (dist([c[0], c[1]], pts) < 4) deps.push({ n: c[2], coil: true, f: fracOf(pts, [c[0], c[1]]) }); });
+    return deps.sort((a, b) => a.f - b.f); };
+  // ---- 시간표: 전기가 접점에 닿으면, 그 접점이 닫힐 때까지 기다렸다가 흐름 ----
+  const MV = 0.7, HOLD = 0.3;     // 접점 움직임 시간 · 도착 후 닫히기까지
+  const ev = [], plan = [];
+  let TT = 0;
+  seq.forEach((g, i) => {
+    const ons = (g.on || []).map(n => ({ n: n.replace(/^-/, ''), on: !n.startsWith('-') }));
+    const paths = (g.p || []).map(id => { const pts = F.P[id]; if (!pts) console.warn('ATS path?', fk, id); return pts ? { id, pts, deps: geo(pts), col: g.c || C.y } : null; }).filter(Boolean);
+    if (!paths.length) { ons.forEach(o => ev.push({ t: TT + 0.2, ...o })); TT += GD; return; }
+    const enT = {};
+    ons.forEach(o => paths.forEach(p => p.deps.forEach(d => { if (!d.coil && d.n === o.n && d.need === o.on) { const ta = TT + DR * d.f + HOLD; if (enT[o.n] == null || ta < enT[o.n]) enT[o.n] = ta; } })));
+    let gEnd = TT;
+    paths.forEach(p => {
+      let t = TT, f0 = 0; p.segs = []; p.T0 = TT;
+      p.deps.forEach(d => { const tc = enT[d.n]; if (d.coil || tc == null) return; const o = ons.find(x => x.n === d.n); if (!o || o.on !== d.need || d.f <= f0) return;
+        const arr = t + DR * (d.f - f0); if (tc + MV > arr + 0.05) { p.segs.push({ a: f0, b: d.f, ts: t, dur: Math.max(0.05, DR * (d.f - f0)) }); t = Math.max(arr, tc + MV); f0 = d.f; } });
+      p.segs.push({ a: f0, b: 1, ts: t, dur: Math.max(0.05, DR * (1 - f0)) }); p.end = t + DR * (1 - f0); gEnd = Math.max(gEnd, p.end);
+    });
+    ons.forEach(o => ev.push({ t: enT[o.n] != null ? enT[o.n] : gEnd, ...o }));
+    plan.push(paths);
+    TT = Math.max(TT + GD, gEnd + 0.25);
+  });
   ev.sort((a, b) => a.t - b.t);
   const stAt = (n, t) => { let v = pre.has(n); ev.forEach(e => { if (e.n === n && e.t <= t + 1e-3) v = e.on; }); return v; };
   const segsOf = n => { const r = [{ on: pre.has(n), ts: 0, te: null }]; ev.forEach(e => { if (e.n === n && e.on !== r[r.length - 1].on) { r[r.length - 1].te = e.t; r.push({ on: e.on, ts: e.t, te: null }); } }); return r; };
-  // 경로마다: 지나가는 접점 · 코일을 찾아 끊김 판정
-  const drawP = (id, pts, t0, col, instant) => {
-    const tEnd = instant ? 0 : t0 + DR;
-    const deps = [];
-    (F.ct || []).forEach(c => { if (dist([c[0], c[1]], pts) < 7) deps.push({ n: c[5], need: c[4] === 'a' }); });
-    (F.tc || []).forEach(c => { const dc = dist([c[0], c[1]], pts), du = dist([c[2], c[3]], pts), dl = dist([c[4], c[5]], pts); if (dc < 8 && du < 8 && dl >= 8) deps.push({ n: c[6], need: true }); else if (dc < 8 && dl < 8 && du >= 8) deps.push({ n: c[6], need: false }); });
-    (F.co || []).forEach(c => { if (dist([c[0], c[1]], pts) < 4) deps.push({ n: c[2], coil: true }); });
+  // 자라나는 덮개 (끊긴 접점에서 양쪽으로 빨강이 퍼짐)
+  const grow = (pts, ts, dur, col, dead) => { const d = pd(pts); return `<path d="${d}" pathLength="1" style="fill:none;stroke:${dead ? C.r : col};stroke-width:8;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:1;stroke-dashoffset:1;animation:fwd ${dur.toFixed(2)}s linear ${ts.toFixed(2)}s forwards"/>` +
+    `<g style="opacity:0;animation:fin .3s linear ${(ts + dur).toFixed(2)}s forwards"><path class="flow elec" d="${d}" style="stroke:${dead ? '#ffc2c2' : '#fff'};stroke-width:3"/></g>`; };
+  const drawP = (p, instant) => {
+    const { pts, deps, col } = p, t0 = instant ? 0 : p.T0, tEnd = instant ? 0 : p.end;
     // 코일: 여자 상태에서 떨어지면 끊김
     const alive = t => deps.every(d => d.coil ? !(!stAt(d.n, t) && ev.some(e => e.n === d.n && !e.on && e.t <= t + 1e-3 && e.t >= t0 - 1e-3)) : stAt(d.n, t) === d.need);
     const forcedRed = col === C.r;
@@ -121,16 +153,27 @@ function render(fk, S) {
     if (instant && !a0) return;
     const ts = [...new Set(ev.filter(e => e.t > tEnd + 1e-3 && deps.some(d => d.n === e.n)).map(e => e.t))].sort((x, y) => x - y);
     let cur = a0; const segs = [];
-    ts.forEach(t => { const a = forcedRed || alive(t); if (a !== cur) { if (segs.length) segs[segs.length - 1].te = t; segs.push({ a, ts: t, te: null }); cur = a; } });
-    // 살아 있던 바탕 길은 끊긴 덮개가 다 나타난 뒤 치움 (빨강이 지워질 때 노랑이 다시 보이지 않게)
-    const baseTe = a0 && segs.length ? segs[0].ts + 0.5 : null;
-    h += win(instant ? wireOver(pts, col, false) : (a0 ? wirePath(pts, t0, col, false) : eraseFrom(wirePath(pts, t0, col, true), pts, tEnd)), 0, baseTe, 0.1);
-    segs.forEach(sg => h += win(sg.a ? wireOver(pts, col, false) : eraseFrom(wireOver(pts, col, true), pts, sg.ts), sg.ts, sg.te, 0.5));
+    ts.forEach(t => { const a = forcedRed || alive(t); if (a === cur) return;
+      // 끊긴 원인 접점: 그 순간 움직인 접점 → 다 열린 뒤(MV) 그 자리에서 양쪽으로 빨강
+      const cut = !a && deps.find(d => !d.coil && ev.some(e => e.n === d.n && Math.abs(e.t - t) < 1e-3) && stAt(d.n, t) !== d.need);
+      const st = cut ? t + MV : t, sp = 0.6;
+      const cover = cut ? st + DR * Math.max(cut.f, 1 - cut.f) * sp : st + 0.5;
+      if (segs.length) segs[segs.length - 1].te = cover;
+      segs.push({ a, ts: st, te: null, cut, cover, sp }); cur = a; });
+    const baseTe = a0 && segs.length ? segs[0].cover : null;
+    const base = instant ? wireOver(pts, col, false) : p.segs.map(s => wirePath(subP(pts, s.a, s.b), s.ts, col, !a0, s.dur)).join('');
+    h += win(a0 ? base : eraseFrom(base, pts, tEnd), 0, baseTe, 0.1);
+    segs.forEach(sg => {
+      let inner;
+      if (!sg.a && sg.cut) { const f = sg.cut.f; inner = (f < 0.999 ? grow(subP(pts, f, 1), sg.ts, Math.max(0.05, DR * (1 - f) * sg.sp), col, true) : '') + (f > 0.001 ? grow(subP(pts, 0, f).reverse(), sg.ts, Math.max(0.05, DR * f * sg.sp), col, true) : '');
+        h += win(eraseFrom(inner, pts, sg.cover), 0, sg.te, 0.5); }
+      else h += win(sg.a ? wireOver(pts, col, false) : eraseFrom(wireOver(pts, col, true), pts, sg.ts), sg.ts, sg.te, 0.5);
+    });
   };
   // 처음부터 여자된 계전기에 전기를 주던 길 (처음 상태)
   const seqIds = new Set(seq.flatMap(g => g.p || []));
-  Object.entries(F.P).forEach(([id, pts]) => { if (!seqIds.has(id) && (F.co || []).some(c => pre.has(c[2]) && dist([c[0], c[1]], pts) < 4)) drawP(id, pts, 0, C.y, true); });
-  seq.forEach((g, i) => (g.p || []).forEach(id => { const pts = F.P[id]; if (!pts) console.warn('ATS path?', fk, id); else drawP(id, pts, i * GD, g.c || C.y, false); }));
+  Object.entries(F.P).forEach(([id, pts]) => { if (!seqIds.has(id) && (F.co || []).some(c => pre.has(c[2]) && dist([c[0], c[1]], pts) < 4)) drawP({ pts, deps: geo(pts), col: C.y }, true); });
+  plan.forEach(paths => paths.forEach(p => drawP(p, false)));
   (F.ct || []).forEach(c => h += contact(c, segsOf(c[5])));
   (F.tc || []).forEach(c => h += tcontact(c, segsOf(c[6])));
   (F.co || []).forEach(c => { const cc = c.length < 4 && F.cr ? [c[0], c[1], c[2], F.cr] : c; h += coil(cc, segsOf(c[2])); });
