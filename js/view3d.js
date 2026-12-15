@@ -113,17 +113,60 @@ function build(type, opt = {}) {
   if (type === 'Mp') {
     // 옥상 특고압 기기
     const pz = ROOF + 0.05, px = 3.6;
-    box(px - 0.8, px + 0.8, -0.7, 0.7, pz, pz + 0.12, 'eq:pan');
-    MV = 'pan'; poly([[px + 0.7, 0, pz + 0.12], [px - 0.2, 0, 4.55], [px + 0.4, 0, 5.3]], 'eq:pan', 1.4); poly([[px + 0.4, -0.85, 5.3], [px + 0.4, 0.85, 5.3]], 'eq:pan', 2);
-    labels.push({ id: 'pan', part: 'pan', name: 'Pan 팬터그래프', p: [px + 0.4, 0, 5.45], b: [px - 0.8, px + 0.8, -0.85, 0.85, pz, 5.3], mv: 'pan' }); MV = null;
-    const pb = pz + 0.12; mvDef('pan', st => (st.panUp === false ? 0 : 1), (k, p) => [p[0], p[1], pb + (p[2] - pb) * (0.12 + 0.88 * k)], 1.6);
-    EQ('mcb', 'mcb', 'MCB', 5.4, 6.2, -0.4, 0.4, pz, pz + 0.45);
-    EQ('adcg', 'adcg', 'ADCg', 6.6, 7.3, -0.45, 0.35, pz, pz + 0.35);
-    EQ('pt', 'pt', 'PT', 5.4, 5.9, 0.55, 0.95, pz, pz + 0.35);
-    EQ('acarr', 'acarr', 'ACArr', 6.6, 6.9, 0.6, 0.9, pz, pz + 0.4);
-    EQ('dcarr', 'dcarr', 'DCArr', 7.6, 7.9, 0.6, 0.9, pz, pz + 0.4);
-    EQ('egs', 'egs', 'EGS', 4.6, 5.0, -0.95, -0.65, pz, pz + 0.3);
-    EQ('mfs', 'mfs', 'MFs', 7.6, 8.1, -0.6, -0.3, pz, pz + 0.3);
+    // 옥상 배치 (위에서 본 교재 · 강의 배치도 기준): 가운데 팬터그래프, 왼쪽 PT · 직류전압계용 저항기 · 공기압애자 · EGS,
+    // 오른쪽 MCB · 직류피뢰기 · ADCg · 변류기 · 교류피뢰기 · 주퓨즈. 가운데 점선 = 특고압 모선
+    const rz = y => SIDE + (ROOF - SIDE) * Math.sqrt(Math.max(0, 1 - (y / W) ** 2)) + 0.02;   // 그 자리 지붕 높이
+    const LB = (id, part, name, b) => labels.push({ id, part, name, p: [(b[0] + b[1]) / 2, (b[2] + b[3]) / 2, b[5] + 0.15], b });
+    // 애자 (갓이 여러 겹): 세로 · 가로
+    const insV = (x, y, z0, h, r, c, n = 5) => { for (let i = 0; i <= n; i++) circ(x, y, z0 + h * i / n, i % 2 ? r : r * 0.62, 'z', c, 16); [[r * .62, 0], [-r * .62, 0], [0, r * .62], [0, -r * .62]].forEach(([dx, dy]) => ln([x + dx, y + dy, z0], [x + dx, y + dy, z0 + h], c)); };
+    const insX = (x0, x1, y, z, r, c, n = 8) => { for (let i = 0; i <= n; i++) circ(x0 + (x1 - x0) * i / n, y, z, i % 2 ? r : r * 0.62, 'x', c, 16); [[r * .62, 0], [-r * .62, 0], [0, r * .62], [0, -r * .62]].forEach(([dy, dz]) => ln([x0, y + dy, z + dz], [x1, y + dy, z + dz], c)); };
+    const cyl = (x0, x1, y, z, r, c, n = 16) => { circ(x0, y, z, r, 'x', c, n); circ(x1, y, z, r, 'x', c, n); [[0, r], [0, -r], [r, 0], [-r, 0]].forEach(([dy, dz]) => ln([x0, y + dy, z + dz], [x1, y + dy, z + dz], c)); };
+    // 팬터그래프: 받침 틀 + 네 귀퉁이 지지애자 (팔 모양은 그대로)
+    const f0 = px - 0.95, f1 = px + 0.95;
+    const fz = pz + 0.18;
+    [[f0, -0.85], [f1, -0.85], [f0, 0.85], [f1, 0.85]].forEach(([x, y]) => insV(x, y, rz(y), fz - rz(y), 0.07, 'eq:pan', 3));
+    poly([[f0, -0.85, fz], [f1, -0.85, fz], [f1, 0.85, fz], [f0, 0.85, fz]], 'eq:pan', 1.3, true);
+    [-0.3, 0.3].forEach(y => ln([f0, y, fz], [f1, y, fz], 'eq:pan'));
+    MV = 'pan'; poly([[px + 0.7, 0, fz], [px - 0.2, 0, 4.55], [px + 0.4, 0, 5.3]], 'eq:pan', 1.4); poly([[px + 0.4, -0.85, 5.3], [px + 0.4, 0.85, 5.3]], 'eq:pan', 2);
+    labels.push({ id: 'pan', part: 'pan', name: 'Pan 팬터그래프', p: [px + 0.4, 0, 5.45], b: [f0, f1, -0.9, 0.9, pz, 5.3], mv: 'pan' }); MV = null;
+    const pb = fz; mvDef('pan', st => (st.panUp === false ? 0 : 1), (k, p) => [p[0], p[1], pb + (p[2] - pb) * (0.12 + 0.88 * k)], 1.6);
+    // 왼쪽: 계기용변압기 PT (몸통 + 부싱이 팬터그래프 쪽으로)
+    { const y = 0.6, z = rz(y); box(1.05, 1.75, y - 0.28, y + 0.28, z, z + 0.42, 'eq:pt'); box(1.75, 2.0, y - 0.22, y + 0.22, z + 0.05, z + 0.37, 'eq:pt'); insX(2.0, 2.45, y, z + 0.21, 0.1, 'eq:pt', 4);
+      LB('pt', 'pt', 'PT 계기용변압기', [1.05, 2.45, y - 0.28, y + 0.28, z, z + 0.42]); }
+    // 직류전압계용 저항기
+    { const y = -0.35, z = rz(y); box(1.0, 1.95, y - 0.22, y + 0.22, z, z + 0.22, 'eq:dcvr'); for (let x = 1.1; x < 1.9; x += 0.16) ln([x, y - 0.22, z + 0.22], [x, y + 0.22, z + 0.22], 'eq:dcvr');
+      LB('dcvr', 'dcvr', '직류전압계용 저항기', [1.0, 1.95, y - 0.22, y + 0.22, z, z + 0.22]); }
+    // 공기압애자 (지지애자)
+    { const y = -0.35, z = rz(y); insV(2.35, y, z, 0.32, 0.1, 'eq:sins', 5); LB('sins', 'sins', '공기압애자', [2.25, 2.45, y - 0.1, y + 0.1, z, z + 0.32]); }
+    // 비상접지스위치 EGS (틀 + 접지 날)
+    { const y = -0.95, z = rz(y); box(1.95, 2.55, y - 0.12, y + 0.12, z, z + 0.08, 'eq:egs'); insV(2.05, y, z + 0.08, 0.18, 0.06, 'eq:egs', 3); ln([2.05, y, z + 0.26], [2.5, y + 0.2, z + 0.34], 'eq:egs', 2.2); ln([2.5, y + 0.2, z + 0.34], [2.62, y + 0.24, z + 0.36], 'eq:egs', 3);
+      LB('egs', 'egs', 'EGS 비상접지스위치', [1.95, 2.62, y - 0.12, y + 0.24, z, z + 0.36]); }
+    // 오른쪽: 주차단기 MCB (갓 애자가 가로로 + 차단부 · 조작 상자)
+    { const y = 0.55, z = rz(y); box(6.35, 6.75, y - 0.25, y + 0.25, z, z + 0.45, 'eq:mcb'); insX(5.25, 5.85, y, z + 0.3, 0.13, 'eq:mcb', 8); insX(5.85, 6.35, y, z + 0.3, 0.11, 'eq:mcb', 6); insV(5.4, y, z, 0.17, 0.05, 'eq:mcb', 2);
+      LB('mcb', 'mcb', 'MCB 주차단기', [5.25, 6.75, y - 0.25, y + 0.25, z, z + 0.45]); }
+    // 직류피뢰기 DCArr
+    { const y = 0.6, z = rz(y); insV(7.05, y, z + 0.05, 0.38, 0.11, 'eq:dcarr', 6); box(6.9, 7.2, y - 0.15, y + 0.15, z, z + 0.05, 'eq:dcarr');
+      LB('dcarr', 'dcarr', 'DCArr 직류피뢰기', [6.9, 7.2, y - 0.15, y + 0.15, z, z + 0.43]); }
+    // 교직절환기 ADCg (상자 + 회전 접점)
+    { const y = -0.2, z = rz(y); box(5.25, 6.65, y - 0.45, y + 0.45, z, z + 0.3, 'eq:adcg'); circ(5.85, y + 0.2, z + 0.34, 0.16, 'z', 'eq:adcg', 18); ln([5.85, y + 0.2, z + 0.34], [6.05, y + 0.28, z + 0.34], 'eq:adcg', 2); insV(5.85, y + 0.2, z + 0.3, 0.04, 0.16, 'eq:adcg', 1);
+      ln([5.75, y - 0.25, z + 0.3], [6.4, y - 0.25, z + 0.3], 'eq:adcg', 2.4); circ(6.4, y - 0.25, z + 0.3, 0.06, 'z', 'eq:adcg', 10);
+      LB('adcg', 'adcg', 'ADCg 교직절환기', [5.25, 6.65, y - 0.45, y + 0.45, z, z + 0.38]); }
+    // 변류기 CT
+    { const y = 0.05, z = rz(y); circ(7.1, y, z + 0.22, 0.16, 'x', 'eq:rct', 18); circ(7.2, y, z + 0.22, 0.16, 'x', 'eq:rct', 18); box(7.05, 7.25, y - 0.18, y + 0.18, z, z + 0.06, 'eq:rct');
+      LB('rct', 'rct', '변류기 (CT)', [7.0, 7.3, y - 0.18, y + 0.18, z, z + 0.38]); }
+    // 교류피뢰기 ACArr
+    { const y = -0.8, z = rz(y); insV(5.0, y, z + 0.05, 0.36, 0.13, 'eq:acarr', 6); box(4.85, 5.15, y - 0.15, y + 0.15, z, z + 0.05, 'eq:acarr');
+      LB('acarr', 'acarr', 'ACArr 교류피뢰기', [4.85, 5.15, y - 0.15, y + 0.15, z, z + 0.41]); }
+    // 주퓨즈 MFs (가로 통)
+    { const y = -0.95, z = rz(y) + 0.14; cyl(5.6, 6.7, y, z, 0.07, 'eq:mfs', 12); box(6.7, 6.9, y - 0.08, y + 0.08, z - 0.08, z + 0.08, 'eq:mfs'); insV(5.7, y, z - 0.14, 0.07, 0.04, 'eq:mfs', 1); insV(6.6, y, z - 0.14, 0.07, 0.04, 'eq:mfs', 1);
+      LB('mfs', 'mfs', 'MFs 주퓨즈', [5.55, 6.9, y - 0.1, y + 0.1, z - 0.14, z + 0.08]); }
+    // 특고압 모선 (옥상 가운데) · 연결선
+    const bz = pz + 0.5;
+    [[1.95, 0], [2.35, 0], [px - 0.95, 0], [px + 0.95, 0], [5.4, 0], [7.4, 0]].forEach(([x], i, a) => { if (i) ln([a[i - 1][0], 0, bz], [x, 0, bz], 'eq:bus', 1.2); });
+    ln([2.35, -0.35, rz(-0.35) + 0.32], [2.35, 0, bz], 'eq:bus'); ln([2.45, 0.6, rz(0.6) + 0.21], [2.6, 0, bz], 'eq:bus');
+    ln([5.25, 0.55, rz(0.55) + 0.3], [5.1, 0, bz], 'eq:bus'); ln([6.75, 0.55, rz(0.55) + 0.3], [7.05, 0.6, rz(0.6) + 0.43], 'eq:bus');
+    ln([7.05, 0.6, rz(0.6) + 0.43], [7.15, 0.05, rz(0.05) + 0.38], 'eq:bus'); ln([5.0, -0.8, rz(-0.8) + 0.41], [5.1, 0, bz], 'eq:bus'); ln([6.9, -0.95, rz(-0.95) + 0.14], [7.4, -0.3, bz], 'eq:bus');
+    LB('bus', 'pan', '특고압 모선', [1.95, 7.4, -0.05, 0.05, bz - 0.05, bz]);
     ln([-3, 0, 5.3], [L + 3, 0, 5.3], 'wire', 1.3); // 전차선
     // 하부
     EQ('mt', 'mt', 'MT 주변압기', 6.0, 9.4, -1.1, 1.1, U0 - 0.1, U1, '하부');
@@ -131,7 +174,7 @@ function build(type, opt = {}) {
     EQ('fl', 'fl', 'FL 필터리액터', 4.2, 5.4, -1.0, 0.0, U0 + 0.1, U1);
     EQ('acm', 'acm', 'ACM (객실 의자 밑)', 9.2, 10.2, -1.45, -0.9, FLOOR, FLOOR + 0.45);
     tank(14.0, 16.0, 0.7, 0.75, 0.25, 'eq:mr'); labels.push({ id: 'mr', part: 'mr', name: 'MR 주공기통', p: [15, 0.7, 1.1], b: [14, 16, 0.45, 0.95, 0.5, 1.0] });
-    flows.push({ k: 'elec', pts: [cat(px + 0.4), [px + 0.4, 0, 5.3], [px - 0.2, 0, 4.55], [px + 0.7, 0, pz + 0.15], [5.8, 0, pz + 0.15], [6.95, 0, pz + 0.15], [8.6, 0, pz + 0.15], [8.6, 1.35, pz], [8.6, 1.35, U1], [7.7, 0, U1]] });
+    flows.push({ k: 'elec', pts: [cat(px + 0.4), [px + 0.4, 0, 5.3], [px - 0.2, 0, 4.55], [px + 0.7, 0, pz + 0.2], [px + 0.95, 0, pz + 0.5], [5.1, 0, pz + 0.5], [5.25, 0.55, pz + 0.25], [6.75, 0.55, pz + 0.25], [6.6, -0.2, pz + 0.3], [7.4, -0.3, pz + 0.5], [8.6, 0, pz + 0.15], [8.6, 1.35, pz], [8.6, 1.35, U1], [7.7, 0, U1]] });
     flows.push({ k: 'elec', pts: [[9.4, -0.5, 0.8], [10.0, -0.5, 0.8]] });
     flows.push({ k: 'elec', pts: [[13.0, -0.5, 0.8], [L - 2.75, -0.5, 0.75], [L - 2.75 + 0.47, 0, 0.5]] });
     flows.push({ k: 'elec', pts: [[10.0, -0.9, 0.8], [2.75, -0.9, 0.75], [2.75 + 0.47, 0, 0.5]] });
@@ -1017,7 +1060,7 @@ const ORTHO = { side: 1, top: 1, under: 1, front: 1 }; // 정면·측면·위·�
 /* 기기 분류 색 (박스 칠) */
 const CATS = [['elec', '전기 기기 (집전 · 주회로 · 견인)', '#ffcf5a'], ['air', '공기 기기 (압축 · 제동 · 출입문)', '#aab4bf'], ['aux', '보조전원 (SIV · 축전지)', '#b08cff'], ['mech', '기계 (대차 · 엔진 · 동력전달)', '#ffa64d'], ['sig', '선로 · 신호 · 승강장 장치', '#5fd38d']];
 const CATC = Object.fromEntries(CATS.map(c => [c[0], c[2]]));
-const CAT_OF = { dleng: 'mech', dlgen: 'elec', dlconv: 'elec', ftank: 'mech', dlrad: 'mech', dbr: 'elec', dltm: 'elec', ins: 'elec', ss2: 'elec', tcirc: 'sig', ws: 'mech', pan: 'elec', mcb: 'elec', adcg: 'elec', pt: 'elec', acarr: 'elec', dcarr: 'elec', egs: 'elec', mfs: 'elec', mt: 'elec', ci: 'elec', fl: 'elec', tm: 'elec', conv: 'elec', chop: 'elec', cat: 'elec', af: 'elec', ssac: 'elec', tower: 'elec', rigid: 'elec', mr: 'air', acm: 'air', cm: 'air', bc: 'air', disc: 'air', dmv: 'air', door: 'air', siv: 'aux', bat: 'aux', tc: 'sig', psd: 'sig', station: 'sig', track: 'sig', turnout: 'sig' };
+const CAT_OF = { dleng: 'mech', dlgen: 'elec', dlconv: 'elec', ftank: 'mech', dlrad: 'mech', dbr: 'elec', dltm: 'elec', ins: 'elec', ss2: 'elec', dcvr: 'elec', sins: 'elec', rct: 'elec', bus: 'elec', tcirc: 'sig', ws: 'mech', pan: 'elec', mcb: 'elec', adcg: 'elec', pt: 'elec', acarr: 'elec', dcarr: 'elec', egs: 'elec', mfs: 'elec', mt: 'elec', ci: 'elec', fl: 'elec', tm: 'elec', conv: 'elec', chop: 'elec', cat: 'elec', af: 'elec', ssac: 'elec', tower: 'elec', rigid: 'elec', mr: 'air', acm: 'air', cm: 'air', bc: 'air', disc: 'air', dmv: 'air', door: 'air', siv: 'aux', bat: 'aux', tc: 'sig', psd: 'sig', station: 'sig', track: 'sig', turnout: 'sig' };
 Object.assign(COL, { lampY: '#ffcf5a', lampG: '#5fd38d', lampR: '#ff4d4d', lampOff: '#2a2e33', sens: '#ff7a7a' });
 Object.assign(CAT_OF, { pole: 'elec', bracket: 'elec', steady: 'elec', tension: 'mech', msg: 'elec', dropper: 'elec', sstr: 'elec', gcb: 'elec', ds2: 'elec', la: 'elec', signal: 'sig', derail: 'mech', dsw: 'air' });
 /* ---------- 운전 보안장치: ATS 지상자 · 차상자 / ATC 수신코일 / ATP 발리스 ---------- */
