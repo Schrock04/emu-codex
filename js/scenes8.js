@@ -32,18 +32,21 @@ function eraseFrom(inner, pts, t) {
 const wireOver = (pts, col, dead) => { const d = pd(pts); return `<path d="${d}" style="fill:none;stroke:${dead ? C.r : col};stroke-width:8;stroke-linecap:round;stroke-linejoin:round"/><path class="flow elec" d="${d}" style="stroke:${dead ? '#ffc2c2' : '#fff'};stroke-width:3"/>`; };
 // 접점: [x, y, 'h'|'v', 반길이, 'a'|'b', 계전기] — segs: [{on, ts, te}]
 function contact([x, y, dir, hl, k], segs) {
-  const h = dir === 'h', off = h ? [0, -14] : [14, 0];
-  const pa = h ? `x="${x - hl - 10}" y="${y - 15}" width="${2 * hl + 20}" height="25"` : `x="${x - 15}" y="${y - hl - 10}" width="25" height="${2 * hl + 20}"`;
+  // a접점: 막대가 위(세로면 오른쪽)에 떨어져 있다가 여자되면 붙음
+  // b접점: 막대가 아래(세로면 왼쪽)에 붙어 있다가 여자되면 그쪽으로 떨어짐 (교재 기호)
+  //   (b는 닫혀 있어도 막대가 단자 아래쪽에 닿아 있게 그려 a와 구별)
+  const h = dir === 'h', B = k === 'b';
+  const on0 = B ? (h ? [0, 6] : [-7, 0]) : [0, 0], off = B ? (h ? [0, 11] : [-15, 0]) : (h ? [0, -14] : [14, 0]);
+  const pa = h ? `x="${x - hl - 10}" y="${B ? y - 10 : y - 15}" width="${2 * hl + 20}" height="${B ? 23 : 25}"` : `x="${B ? x - 20 : x - 15}" y="${y - hl - 10}" width="${B ? 28 : 25}" height="${2 * hl + 20}"`;
   const tm = h ? [[x - hl, y], [x + hl, y]] : [[x, y - hl], [x, y + hl]];
   const bar = h ? [x - hl - 8, y, x + hl + 8, y] : [x, y - hl - 8, x, y + hl + 8];
   let s = `<rect ${pa} style="fill:#000"/>` + tm.map(([cx, cy]) => `<circle cx="${cx}" cy="${cy}" r="7" style="fill:#000;stroke:#d8dde2;stroke-width:2.6"/>`).join('');
   segs.forEach((g, i) => {
-    const closed = k === 'a' ? g.on : !g.on, bo = closed ? [0, 0] : off;
+    const closed = k === 'a' ? g.on : !g.on, bo = closed ? on0 : off, ot = closed ? off : on0;
     let mv = '';
-    if (i > 0 || g.ts > 0.01) { const from = closed ? off : [-off[0], -off[1]]; mv = `--dx:${from[0]}px;--dy:${from[1]}px;animation:ctmv .7s ease-out ${g.ts.toFixed(2)}s backwards;`; }
+    if (i > 0 || g.ts > 0.01) { const from = [ot[0] - bo[0], ot[1] - bo[1]]; mv = `--dx:${from[0]}px;--dy:${from[1]}px;animation:ctmv .7s ease-out ${g.ts.toFixed(2)}s backwards;`; }
     s += win(`<line x1="${bar[0] + bo[0]}" y1="${bar[1] + bo[1]}" x2="${bar[2] + bo[0]}" y2="${bar[3] + bo[1]}" style="stroke:${closed ? C.y : '#e9eef3'};stroke-width:5;stroke-linecap:round;${mv}"/>`, i ? g.ts : 0, g.te, 0.05);
   });
-  if (k === 'b') s += h ? `<line x1="${x - 6}" y1="${y + 10}" x2="${x + 6}" y2="${y - 10}" style="stroke:#8a939b;stroke-width:1.6"/>` : `<line x1="${x - 10}" y1="${y - 6}" x2="${x + 10}" y2="${y + 6}" style="stroke:#8a939b;stroke-width:1.6"/>`;
   return s;
 }
 // 전환 접점: [공통 x, y, 위 x, y, 아래 x, y, 계전기] — 여자되면 위쪽 단자로
