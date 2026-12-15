@@ -25,9 +25,9 @@ function wirePath(pts, t, col, dead, dur = DR) {
 // 끊긴(빨간) 회로: 3초 뒤 전기를 받던 쪽(경로 시작)부터 서서히 지워짐
 const RED_HOLD = 3, RED_ERASE = 2;
 let mid = 0;
-function eraseFrom(inner, pts, t) {
+function eraseFrom(inner, pts, t, hold = RED_HOLD, dur = RED_ERASE) {
   const id = 'aer' + (++mid);
-  return `<mask id="${id}" maskUnits="userSpaceOnUse" x="-5000" y="-5000" width="20000" height="20000"><path d="${pd(pts)}" pathLength="1" style="fill:none;stroke:#fff;stroke-width:18;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:1 1;animation:ers ${RED_ERASE}s ease-in-out ${(t + RED_HOLD).toFixed(2)}s forwards"/></mask><g mask="url(#${id})">${inner}</g>`;
+  return `<mask id="${id}" maskUnits="userSpaceOnUse" x="-5000" y="-5000" width="20000" height="20000"><path d="${pd(pts)}" pathLength="1" style="fill:none;stroke:#fff;stroke-width:18;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:1 1;animation:ers ${dur}s ease-in-out ${(t + hold).toFixed(2)}s forwards"/></mask><g mask="url(#${id})">${inner}</g>`;
 }
 const wireOver = (pts, col, dead) => { const d = pd(pts); return `<path d="${d}" style="fill:none;stroke:${dead ? C.r : col};stroke-width:8;stroke-linecap:round;stroke-linejoin:round"/><path class="flow elec" d="${d}" style="stroke:${dead ? '#ffc2c2' : '#fff'};stroke-width:3"/>`; };
 // 접점: [x, y, 'h'|'v', 반길이, 'a'|'b', 계전기] — segs: [{on, ts, te}]
@@ -96,9 +96,14 @@ function dist(p, pts) {
 // 글자 폭 대강 (한글 넓게)
 const tw = (s, f) => [...s].reduce((a, ch) => a + (ch.charCodeAt(0) > 0x2e80 ? f * 1.02 : f * 0.6), 0);
 
+function applyRate() {
+  const S = window.__S || {}, el = document.getElementById('scene');
+  if (!el || S.scene !== 'atsfig' || !el.getAnimations) return;
+  const r = +(S.atsspd || '1') || 0;
+  el.getAnimations({ subtree: true }).forEach(a => { if (a.playbackRate !== r) a.playbackRate = r; });
+}
 function render(fk, S) {
   if ((S.atsspd || '1') !== '0') S.atsLast = S.atsspd || '1';
-  const K = 1 / (+(S.atsLast || '1') || 1);   // 느리게: 시간 늘림
   const F = FIG[fk], key = S['f' + fk] || F.def, sc = F.sc[key] || F.sc[F.def];
   const s = Math.min(1560 / F.w, 640 / F.h), ox = (1600 - F.w * s) / 2, oy = 50;
   let h = T(24, 30, F.title, 'ttl') + T(1576, 30, sc.n, 'lbl b', 'end', `style="fill:${C.y}"`);
@@ -122,11 +127,16 @@ function render(fk, S) {
     return deps.sort((a, b) => a.f - b.f); };
   // ---- 시간표: 전기가 접점에 닿으면, 그 접점이 닫힐 때까지 기다렸다가 흐름 ----
   const MV = 0.7, HOLD = 0.3;     // 접점 움직임 시간 · 도착 후 닫히기까지
-  const ev = [], plan = [];
+  const ev = [], plan = [], fadeT = {};
   let TT = 0;
+  // 처음부터 여자된 계전기에 전기를 주던 길 (sc.pp 로 직접 줄 수도 있음)
+  const seqIds = new Set(seq.flatMap(g => g.p || []));
+  const preIds = (sc.pp || Object.keys(F.P).filter(id => (F.co || []).some(c => pre.has(c[2]) && dist([c[0], c[1]], F.P[id]) < 4))).filter(id => !seqIds.has(id));
+  const preG = F.preWith ? seq.findIndex(g => (g.p || []).includes(F.preWith)) : -1;   // 전원이 그 길까지 온 뒤 함께 흐름
   seq.forEach((g, i) => {
+    (g.fade || []).forEach(id => { fadeT[id] = TT; });
     const ons = (g.on || []).map(n => ({ n: n.replace(/^-/, ''), on: !n.startsWith('-') }));
-    const paths = (g.p || []).map(id => { const pts = F.P[id]; if (!pts) console.warn('ATS path?', fk, id); return pts ? { id, pts, deps: geo(pts), col: g.c || C.y } : null; }).filter(Boolean);
+    const paths = [...(g.p || []), ...(i === preG ? preIds : [])].map(id => { const pts = F.P[id]; if (!pts) console.warn('ATS path?', fk, id); return pts ? { id, pts, deps: geo(pts), col: g.c || C.y } : null; }).filter(Boolean);
     if (!paths.length) { ons.forEach(o => ev.push({ t: TT + 0.2, ...o })); TT += GD; return; }
     const enT = {};
     ons.forEach(o => paths.forEach(p => p.deps.forEach(d => { if (!d.coil && d.n === o.n && d.need === o.on) { const ta = TT + DR * d.f + HOLD; if (enT[o.n] == null || ta < enT[o.n]) enT[o.n] = ta; } })));
@@ -174,9 +184,10 @@ function render(fk, S) {
     });
   };
   // 처음부터 여자된 계전기에 전기를 주던 길 (처음 상태)
-  const seqIds = new Set(seq.flatMap(g => g.p || []));
-  Object.entries(F.P).forEach(([id, pts]) => { if (!seqIds.has(id) && (F.co || []).some(c => pre.has(c[2]) && dist([c[0], c[1]], pts) < 4)) drawP({ pts, deps: geo(pts), col: C.y }, true); });
-  plan.forEach(paths => paths.forEach(p => drawP(p, false)));
+  if (preG < 0) preIds.forEach(id => drawP({ pts: F.P[id], deps: geo(F.P[id]), col: C.y }, true));
+  // 지상자를 순간 지나간 신호: 계전기가 자기유지된 뒤 BPF 쪽 흐름은 원래 색 그대로 전원 쪽부터 사라짐
+  plan.forEach(paths => paths.forEach(p => { const h0 = h.length; drawP(p, false);
+    if (fadeT[p.id] != null) h = h.slice(0, h0) + eraseFrom(h.slice(h0), p.pts, fadeT[p.id], 0, 1.6); }));
   (F.ct || []).forEach(c => h += contact(c, segsOf(c[5])));
   (F.tc || []).forEach(c => h += tcontact(c, segsOf(c[6])));
   (F.co || []).forEach(c => { const cc = c.length < 4 && F.cr ? [c[0], c[1], c[2], F.cr] : c; h += coil(cc, segsOf(c[2])); });
@@ -204,9 +215,9 @@ function render(fk, S) {
     h += chip((NM[e.n] || e.n) + ' ' + word(F, e.n, e.on), e.on ? C.g : C.r, e.on ? 'rgba(95,211,141,.12)' : 'rgba(255,77,77,.14)', e.t);
     lastT = e.t;
   });
-  // 배속: 모든 애니메이션 시간 · 지연을 K배
-  h = h.replace(/animation:[^;"]*/g, m => m.replace(/([\d.]+)s\b/g, (_, n) => (n * K).toFixed(2) + 's'));
-  return h.replace(/class="flow elec"([^>]*?)style="/g, `class="flow elec"$1style="animation-duration:${(0.9 * K).toFixed(2)}s;`);
+  // 배속은 그린 뒤 애니메이션 재생 속도로 (정지해도 처음부터 다시 그리지 않음)
+  setTimeout(applyRate, 0); requestAnimationFrame(() => requestAnimationFrame(applyRate));
+  return h;
 }
 
 const ORDER = [];
@@ -224,15 +235,15 @@ FIG['12'] = {
   ct: [[741, 77, 'v', 18, 'b', 'MBR'], [802, 140, 'h', 17, 'a', 'STR'], [802, 193, 'h', 17, 'a', 'OPR'], [802, 311, 'h', 17, 'a', '25PR'],
     [802, 429, 'h', 17, 'a', 'STR'], [802, 476, 'h', 17, 'a', '45PR'], [802, 595, 'h', 17, 'a', 'FPR'],
     [140, 205, 'v', 20, 'a', '15KR'], [140, 362, 'v', 20, 'b', '15KR'], [702, 815, 'h', 16, 'b', 'AESRR']],
-  co: [[962, 243, 'OPR'], [962, 358, '25PR'], [962, 522, '45PR'], [962, 642, 'FPR'], [962, 731, 'DSSPR'], [645, 845, '3TR']],
+  co: [[962, 243, 'OPR'], [962, 358, '25PR'], [962, 522, '45PR'], [962, 642, 'FPR'], [962, 742, 'DSSPR'], [645, 845, '3TR']],
   P: {
-    osc: [[150, 44], [285, 44], [333, 44], [333, 742]], oscB: [[150, 85], [285, 85], [370, 85], [370, 720]],
+    osc: [[150, 44], [285, 44], [333, 44], [333, 763]], oscB: [[150, 85], [285, 85], [370, 85], [370, 721]],
     r1: [[285, 44], [333, 44], [333, 220], [950, 220], [962, 243], [950, 265], [370, 265], [370, 85], [285, 85]],
     yy: [[285, 44], [333, 44], [333, 335], [950, 335], [962, 358], [950, 380], [370, 380], [370, 85], [285, 85]],
     y: [[285, 44], [333, 44], [333, 500], [950, 500], [962, 522], [950, 545], [370, 545], [370, 85], [285, 85]],
     f: [[285, 44], [333, 44], [333, 620], [950, 620], [962, 642], [950, 665], [370, 665], [370, 85], [285, 85]],
-    df: [[285, 85], [370, 85], [370, 720], [950, 720], [962, 731], [950, 742], [333, 742], [333, 44], [285, 44]],
-    dfrc: [[768, 720], [768, 773], [870, 773], [870, 742]],
+    df: [[285, 85], [370, 85], [370, 721], [950, 721], [962, 742], [950, 763], [333, 763], [333, 44], [285, 44]],
+    dfrc: [[767, 721], [767, 793], [870, 793], [870, 763]],
     ref: [[285, 44], [741, 44], [741, 120]],
     hOP: [[741, 120], [741, 193], [866, 193], [866, 220], [950, 220], [962, 243], [950, 265], [698, 265], [698, 85], [610, 85]],
     h25: [[741, 120], [741, 311], [866, 311], [866, 335], [950, 335], [962, 358], [950, 380], [698, 380], [698, 85], [610, 85]],
@@ -244,10 +255,10 @@ FIG['12'] = {
   },
   sc: {
     init: { b: '기지 출발 (STR)', n: '기지 출발 · 제동핸들 투입 → STR → 45PR', seq: [{ p: ['str45'], on: ['STR', '45PR'] }, { p: ['ref'] }, { p: ['h45'], on: ['-STR'] }] },
-    f: { b: '진행 · 감속 98kHz', n: '진행 · 감속 신호 98kHz → FPR', pre: ['45PR'], seq: [{ p: ['f'], on: ['-45PR', 'FPR'] }, { p: ['ref'] }, { p: ['hF'] }] },
-    y: { b: '주의 106kHz', n: '주의 신호 106kHz → 45PR', seq: [{ p: ['y'], on: ['45PR'] }, { p: ['ref'] }, { p: ['h45'] }] },
-    yy: { b: '경계 114kHz', n: '경계 신호 114kHz → 25PR', pre: ['45PR'], seq: [{ p: ['yy'], on: ['-45PR', '25PR'] }, { p: ['ref'] }, { p: ['h25'] }] },
-    r1: { b: '정지 R1 122kHz', n: '정지 R1 122kHz → OPR', pre: ['25PR'], seq: [{ p: ['r1'], on: ['-25PR', 'OPR'] }, { p: ['ref'] }, { p: ['hOP'] }] },
+    f: { b: '진행 · 감속 98kHz', n: '지상자 순간 통과 98kHz → FPR 여자 → 78kHz(Ref) + FPR(a) 자기유지', pre: ['45PR'], seq: [{ p: ['f'], on: ['-45PR', 'FPR'] }, { p: ['ref'] }, { p: ['hF'] }, { fade: ['f'] }] },
+    y: { b: '주의 106kHz', n: '지상자 순간 통과 106kHz → 45PR 여자 → 78kHz(Ref) + 45PR(a) 자기유지', seq: [{ p: ['y'], on: ['45PR'] }, { p: ['ref'] }, { p: ['h45'] }, { fade: ['y'] }] },
+    yy: { b: '경계 114kHz', n: '지상자 순간 통과 114kHz → 25PR 여자 → 78kHz(Ref) + 25PR(a) 자기유지', pre: ['45PR'], seq: [{ p: ['yy'], on: ['-45PR', '25PR'] }, { p: ['ref'] }, { p: ['h25'] }, { fade: ['yy'] }] },
+    r1: { b: '정지 R1 122kHz', n: '지상자 순간 통과 122kHz → OPR 여자 → 78kHz(Ref) + OPR(a) 자기유지', pre: ['25PR'], seq: [{ p: ['r1'], on: ['-25PR', 'OPR'] }, { p: ['ref'] }, { p: ['hOP'] }, { fade: ['r1'] }] },
     r0: { b: '정지 R0 130kHz', n: '정지 R0 130kHz → 130kHz BPF 없음 → PR 없음', pre: ['45PR'], seq: [{ p: ['osc', 'oscB'], on: ['-45PR'] }] },
     df: { b: '절연구간 68kHz', n: '절연구간 68kHz → BPF(DF) → DSSPR', seq: [{ p: ['df'] }, { p: ['dfrc'], on: ['DSSPR'] }] },
     k15: { b: '15KS 취급', n: '15KS 취급 (핸들 4단↑) → MBR · 15KR · STR → OPR', pre: ['OPR'], seq: [{ on: ['MBR', '15KR', 'STR', '-OPR'] }, { p: ['str0'], on: ['OPR'] }] },
@@ -280,7 +291,7 @@ FIG['09'] = {
 add('09', 'pw', '7-9', '그림 7-9 ATS System 동작 과정');
 
 /* =========================================================
-   그림 7-13 · 7-23 속도 계전기(SR) · NSR 회로 (같은 구성)
+   그림 7-13 속도 계전기(SR) · NSR 회로
    ========================================================= */
 function srFig(id, title, img, w, h, g) {
   const { L, R, B, top, rows, rx, tr, sr, nsr } = g;   // 왼쪽 x, 오른쪽 접점 묶음 x, 아래 y, 위 y, PR 줄 y, 접점 x, 전환접점, SR 코일, NSR 코일
@@ -363,7 +374,7 @@ add('15', 'ok', '7-15', '그림 7-15 속도 비교기의 출력');
    그림 7-17 ATS 전원 공급 회로
    ========================================================= */
 FIG['17'] = {
-  title: '[그림 7-17] ATS 전원 공급 회로', img: 'img/ats/f17.jpg', w: 1277, h: 1002, cr: 26,
+  title: '[그림 7-17] ATS 전원 공급 회로', img: 'img/ats/f17.jpg', w: 1277, h: 1002, cr: 26, preWith: 'a402',
   ct: [[555, 790, 'h', 17, 'b', 'AEmR'], [460, 915, 'h', 17, 'a', 'N2R']],
   co: [[700, 790, 'ATSEBR'], [460, 848, 'N2R'], [342, 370, 'DC', 22, 'rgba(255,140,170,.7)'], [802, 460, 'L24', 22, 'rgba(255,140,170,.7)'], [850, 460, 'L5', 22, 'rgba(255,140,170,.7)'],
     [612, 563, 'ON', 26, 'rgba(255,207,90,.75)'], [697, 918, 'OFF', 26, 'rgba(255,140,170,.8)']],
@@ -379,9 +390,9 @@ FIG['17'] = {
   sc: {
     on: { b: '전원 투입', n: '103 → MCN → HCR → 402 → ATSN1 → P100A · P100B → Line Filter → AVR → 24P · 5P', pre: ['AEmR'],
       seq: [{ p: ['a103'] }, { p: ['a402'] }, { p: ['aB', 'aRel', 'aLog', 'aLF', 'aDC'], on: ['DC'] }, { p: ['a24', 'a24o', 'a5', 'aV24', 'aV5'], on: ['L24', 'L5'] }, { p: ['a24b', 'a24c', 'a24d', 'a5b'] }, { p: ['aON', 'aAlm'], on: ['ON'] }] },
-    eb: { b: 'AEmR 무여자 (ATS 비상제동)', n: '402 → ATSN2 → AEmR(b) → ATSEBR 여자 → 비상제동', pre: ['AEmR', 'ON', 'DC', 'L24', 'L5'], seq: [{ p: ['a103', 'a402', 'aON'] }, { on: ['-AEmR'] }, { p: ['aEB'], on: ['ATSEBR'], c: C.r }] },
+    eb: { b: 'AEmR 무여자 (ATS 비상제동)', n: '402 → ATSN2 → AEmR(b) → ATSEBR 여자 → 비상제동', pre: ['AEmR', 'ON', 'DC', 'L24', 'L5'], seq: [{ p: ['a103'] }, { p: ['a402', 'aON'] }, { on: ['-AEmR'] }, { p: ['aEB'], on: ['ATSEBR'], c: C.r }] },
     n1: { b: 'ATSN1 차단', n: 'ATSN1 차단 → P100A · 24P 없음 → AEmR 무여자 → ATSEBR 여자', pre: ['AEmR'], x: [[210, 272]], seq: [{ p: ['a103'] }, { on: ['-AEmR'] }, { p: ['aAlm', 'aEB'], on: ['ATSEBR'], c: C.r }] },
-    n2: { b: 'ATSN2 차단', n: 'ATSN2 차단 → ATSN2R 여자 → ATS OFF등 (ATSEBR 전원 없음)', pre: ['AEmR', 'ON', 'DC', 'L24', 'L5'], x: [[210, 725]], seq: [{ p: ['a103', 'a402'], on: ['-ON'] }, { p: ['aN2R'], on: ['N2R'] }, { p: ['aOFF'], on: ['OFF'] }] },
+    n2: { b: 'ATSN2 차단', n: 'ATSN2 차단 → ATSN2R 여자 → ATS OFF등 (ATSEBR 전원 없음)', pre: ['AEmR', 'ON', 'DC', 'L24', 'L5'], x: [[210, 725]], seq: [{ p: ['a103'] }, { p: ['a402'], on: ['-ON'] }, { p: ['aN2R'], on: ['N2R'] }, { p: ['aOFF'], on: ['OFF'] }] },
   },
 };
 add('17', 'on', '7-17', '그림 7-17 ATS 전원 공급 회로');
@@ -443,7 +454,7 @@ add('19', 'ok', '7-19', '그림 7-19 ATS 표시등 및 경보회로');
    그림 7-21 ATS 회로
    ========================================================= */
 FIG['21'] = {
-  title: '[그림 7-21] ATS 회로', img: 'img/ats/f21.jpg', w: 1278, h: 713, cr: 20,
+  title: '[그림 7-21] ATS 회로', img: 'img/ats/f21.jpg', w: 1278, h: 713, cr: 20, preWith: 'bus',
   ct: [[460, 93, 'h', 15, 'b', 'AEmR'], [628, 156, 'h', 14, 'b', 'AESRR'],
     [316, 265, 'v', 12, 'a', '15KR'], [316, 328, 'v', 12, 'b', '25SR'], [316, 385, 'v', 12, 'b', '45SR'], [316, 440, 'v', 12, 'b', 'FSR'], [362, 350, 'v', 12, 'a', 'SBR'],
     [420, 265, 'v', 12, 'a', 'ASOR'], [420, 328, 'v', 12, 'b', 'OSR'], [420, 385, 'v', 12, 'b', '25SR'], [420, 440, 'v', 12, 'b', 'FSR'], [471, 310, 'v', 12, 'b', '15KR'], [471, 400, 'v', 12, 'a', 'SBR'],
@@ -458,68 +469,27 @@ FIG['21'] = {
   P: {
     in: [[47, 231], [224, 231]], bus: [[224, 231], [1180, 231]], bvr: [[224, 231], [224, 670]], bvr2: [[224, 413], [283, 413], [283, 670]],
     str: [[1165, 231], [1165, 670], [1230, 670]], strr: [[1098, 231], [1098, 540]],
-    aesr: [[570, 231], [570, 670]], fsr: [[520, 231], [520, 425], [570, 425]],
-    em: [[621, 231], [621, 430], [674, 430], [674, 670]], em3: [[674, 231], [674, 670]], emB: [[674, 355], [750, 355], [750, 430], [674, 430]], emS: [[674, 430], [750, 430], [750, 500], [674, 500]],
-    t3: [[590, 231], [590, 156], [792, 156], [792, 92], [870, 92]], ab: [[855, 231], [855, 670]], abH: [[797, 231], [797, 423], [855, 423]],
+    aesr: [[570, 231], [570, 670]], fsr: [[520, 231], [520, 425], [570, 425], [570, 670]],
+    em: [[621, 231], [621, 430], [674, 430], [674, 670]], em3: [[674, 231], [674, 670]], em3a: [[674, 231], [674, 355]], em3c: [[674, 355], [674, 430]], em3b: [[674, 430], [674, 670]], emB: [[674, 355], [750, 355], [750, 430], [674, 430]], emS: [[674, 430], [750, 430], [750, 500], [674, 500]],
+    t3: [[590, 231], [590, 156], [792, 156], [792, 92], [870, 92]], ab: [[855, 231], [855, 670]], abT: [[855, 231], [855, 423]], abL: [[855, 423], [855, 670]], abH: [[797, 231], [797, 423], [855, 423]],
     eb: [[224, 231], [224, 93], [870, 93]], bm: [[923, 231], [923, 670]], bmH: [[923, 397], [975, 397], [975, 508], [923, 508]],
     k15: [[224, 231], [224, 185], [362, 185], [362, 670]], k15h: [[316, 231], [316, 467], [362, 467]],
     aso: [[224, 231], [224, 142], [467, 142], [471, 160], [471, 670]], asoh: [[420, 231], [420, 467], [471, 467]],
   },
   sc: {
-    init: { b: '초기설정 (BVR · STR)', n: '제동핸들 투입 → BVR1 · BVR2 → STR → 200ms 뒤 STRR', seq: [{ p: ['in', 'bus'] }, { p: ['bvr', 'bvr2'], on: ['BVR'] }, { p: ['str'], on: ['STR'] }, { p: ['strr'], on: ['STRR', '-STR'] }] },
-    ok: { b: '정상 운행 (AEmR)', n: 'AESR → FDR → AESRR1·2 → AESRR1.2 → NSR1 → BMR(b) → AEmR 여자', pre: ['BVR', 'STRR', 'FDR', 'NSR'], seq: [{ p: ['in', 'bus'] }, { p: ['aesr'], on: ['AESR', 'AESRR'] }, { p: ['em'], on: ['AEmR'] }] },
-    g: { b: '진행 (FSR)', n: 'FSR(a) → AESRR1·2 유지 (속도제한 없음)', pre: ['BVR', 'STRR', 'FDR', 'NSR', 'FSR'], seq: [{ p: ['in', 'bus'] }, { p: ['fsr'], on: ['AESRR'] }, { p: ['em'], on: ['AEmR'] }] },
-    over: { b: '속도 초과 (3TR)', n: 'AESR 무여자 → AESRR1(b) → 3TR → 3TR(a)로 AEmR 유지', pre: ['BVR', 'STRR', 'FDR', 'NSR', 'AESR', 'AESRR', 'AEmR'], seq: [{ p: ['in', 'bus'], on: ['-AESR', '-AESRR'] }, { p: ['t3'], on: ['3TR'] }, { p: ['em3'] }] },
-    ack: { b: '3초 안 4단↑ (ABR)', n: '제동핸들 4단↑ → BVR1 → ABR 여자 · 자기유지 → AEmR 유지', pre: ['BVR', 'STRR', 'FDR', 'NSR', '3TR', 'AEmR'], seq: [{ p: ['in', 'bus', 't3'] }, { on: ['BVR4'], p: ['ab'] }, { on: ['ABR'], p: ['abH'] }, { p: ['emB'] }] },
-    eb: { b: '3초 지남 → 비상제동', n: '3TR 무여자 → AEmR 무여자 → AEmR(b) → ATSEBR 여자 · BMR 여자', pre: ['BVR', 'STRR', 'FDR', 'NSR', '3TR', 'AEmR'], seq: [{ p: ['in', 'bus'], on: ['-3TR'] }, { on: ['-AEmR'] }, { p: ['eb'], on: ['ATSEBR'], c: C.r }, { p: ['bm'], on: ['BMR'] }, { p: ['bmH'] }] },
-    r1: { b: '정지 R1 위반', n: 'OSR 여자 → OSR(b) 열림 · AESR 무여자 → AEmR 무여자 → ATSEBR', pre: ['BVR', 'STRR', 'FDR', 'NSR', 'AESR', 'AESRR', 'AEmR'], seq: [{ p: ['in', 'bus'], on: ['OSR', '-AESR', '-AESRR'] }, { on: ['-AEmR'] }, { p: ['eb'], on: ['ATSEBR'], c: C.r }] },
-    r0: { b: '정지 R0 위반', n: 'NSR1 무여자 → AEmR 무여자 → ATSEBR 여자', pre: ['BVR', 'STRR', 'FDR', 'NSR', 'AESR', 'AESRR', 'AEmR'], seq: [{ p: ['in', 'bus'], on: ['-NSR', '-AESR', '-AESRR'] }, { on: ['-AEmR'] }, { p: ['eb'], on: ['ATSEBR'], c: C.r }] },
-    k15: { b: '15KS 취급', n: '정차(SBR1) 중 15KS → 15KR1·2·3 여자 → 15KR1로 자기유지', pre: ['BVR', 'STRR', 'SBR', 'SDR'], seq: [{ p: ['in', 'bus'] }, { p: ['k15'], on: ['15KR'] }, { p: ['k15h'] }] },
-    asos: { b: 'ASOS 취급', n: '정차(SBR1) 중 ASOS → 15KR3(b) → ASOR1·2·3 여자 → ASOR1로 자기유지', pre: ['BVR', 'STRR', 'SBR', 'SDR'], seq: [{ p: ['in', 'bus'] }, { p: ['aso'], on: ['ASOR'] }, { p: ['asoh'] }] },
+    init: { b: '초기설정 (BVR · STR)', n: '제동핸들 투입 → BVR1 · BVR2 → STR → 200ms 뒤 STRR', seq: [{ p: ['in'] }, { p: ['bus'] }, { p: ['bvr', 'bvr2'], on: ['BVR'] }, { p: ['str'], on: ['STR'] }, { p: ['strr'], on: ['STRR', '-STR'] }] },
+    ok: { b: '정상 운행 (AEmR)', n: 'AESR → FDR → AESRR1·2 → AESRR1.2 → NSR1 → BMR(b) → AEmR 여자', pre: ['BVR', 'STRR', 'FDR', 'NSR'], seq: [{ p: ['in'] }, { p: ['bus'] }, { p: ['aesr'], on: ['AESR', 'AESRR'] }, { p: ['em'], on: ['AEmR'] }] },
+    g: { b: '진행 (FSR)', n: 'FSR(a) → AESRR1·2 유지 (속도제한 없음)', pre: ['BVR', 'STRR', 'FDR', 'NSR', 'FSR'], seq: [{ p: ['in'] }, { p: ['bus'] }, { p: ['fsr'], on: ['AESRR'] }, { p: ['em'], on: ['AEmR'] }] },
+    over: { b: '속도 초과 (3TR)', n: 'AESR 무여자 → AESRR1(b) → 3TR → 3TR(a)로 AEmR 유지', pre: ['BVR', 'STRR', 'FDR', 'NSR', 'AESR', 'AESRR', 'AEmR'], seq: [{ p: ['in'] }, { p: ['bus'], on: ['-AESR', '-AESRR'] }, { p: ['t3'], on: ['3TR'] }, { p: ['em3'] }] },
+    ack: { b: '3초 안 4단↑ (ABR)', n: '제동핸들 4단↑ → BVR1 → ABR 여자 · 자기유지 → AEmR 유지 → 3초 뒤 3TR 무여자 (ABR(a)로 계속 유지)', pre: ['BVR', 'STRR', 'FDR', 'NSR', '3TR', 'AEmR'], pp: ['bvr', 'bvr2', 'strr', 't3', 'em3a', 'em3c', 'em3b'], seq: [{ p: ['in'] }, { p: ['bus'] }, { p: ['abT'] }, { on: ['BVR4'], p: ['abL'] }, { on: ['ABR'], p: ['abH'] }, { p: ['emB'] }, { on: ['-3TR'] }] },
+    eb: { b: '3초 지남 → 비상제동', n: '3TR 무여자 → AEmR 무여자 → AEmR(b) → ATSEBR 여자 · BMR 여자', pre: ['BVR', 'STRR', 'FDR', 'NSR', '3TR', 'AEmR'], pp: ['bvr', 'bvr2', 'strr', 't3', 'em3a', 'em3c', 'em3b'], seq: [{ p: ['in'] }, { p: ['bus'], on: ['-3TR'] }, { on: ['-AEmR'] }, { p: ['eb'], on: ['ATSEBR'], c: C.r }, { p: ['bm'], on: ['BMR'] }, { p: ['bmH'] }] },
+    r1: { b: '정지 R1 위반', n: 'OSR 여자 → OSR(b) 열림 · AESR 무여자 → AEmR 무여자 → ATSEBR', pre: ['BVR', 'STRR', 'FDR', 'NSR', 'AESR', 'AESRR', 'AEmR'], seq: [{ p: ['in'] }, { p: ['bus'], on: ['OSR', '-AESR', '-AESRR'] }, { on: ['-AEmR'] }, { p: ['eb'], on: ['ATSEBR'], c: C.r }] },
+    r0: { b: '정지 R0 위반', n: 'NSR1 무여자 → AEmR 무여자 → ATSEBR 여자', pre: ['BVR', 'STRR', 'FDR', 'NSR', 'AESR', 'AESRR', 'AEmR'], seq: [{ p: ['in'] }, { p: ['bus'], on: ['-NSR', '-AESR', '-AESRR'] }, { on: ['-AEmR'] }, { p: ['eb'], on: ['ATSEBR'], c: C.r }] },
+    k15: { b: '15KS 취급', n: '정차(SBR1) 중 15KS → 15KR1·2·3 여자 → 15KR1로 자기유지', pre: ['BVR', 'STRR', 'SBR', 'SDR'], seq: [{ p: ['in'] }, { p: ['bus'] }, { p: ['k15'], on: ['15KR'] }, { p: ['k15h'] }] },
+    asos: { b: 'ASOS 취급', n: '정차(SBR1) 중 ASOS → 15KR3(b) → ASOR1·2·3 여자 → ASOR1로 자기유지', pre: ['BVR', 'STRR', 'SBR', 'SDR'], seq: [{ p: ['in'] }, { p: ['bus'] }, { p: ['aso'], on: ['ASOR'] }, { p: ['asoh'] }] },
   },
 };
 add('21', 'init', '7-21', '그림 7-21 ATS 회로');
-
-/* =========================================================
-   그림 7-22 45PR 여자회로
-   ========================================================= */
-FIG['22'] = {
-  title: '[그림 7-22] 45PR 여자회로', img: 'img/ats/f22.jpg', w: 1297, h: 456, cr: 30,
-  ct: [[850, 130, 'v', 18, 'b', 'MBR'], [958, 195, 'h', 25, 'a', 'STR'], [958, 253, 'h', 25, 'a', '45PR'], [153, 228, 'v', 17, 'b', '15KR']],
-  co: [[1120, 310, '45PR']],
-  P: { str: [[153, 295], [153, 195], [1040, 195], [1040, 290], [1110, 290], [1120, 310], [1110, 330], [800, 330]],
-    ref: [[365, 92], [850, 92], [850, 155]], hold: [[850, 155], [850, 253], [1040, 253], [1040, 290], [1110, 290], [1120, 310], [1110, 330], [800, 330], [800, 127], [708, 127]],
-    y: [[365, 92], [407, 92], [407, 290], [1110, 290], [1120, 310], [1110, 330], [442, 327], [442, 127], [365, 127]] },
-  sc: {
-    init: { b: '제동핸들 투입 (STR)', n: 'STR 여자 → 45PR 여자 → OSC 78kHz → BPF(Ref) → MBR → 45PR(a) 자기유지', seq: [{ p: ['str'], on: ['STR', '45PR'] }, { p: ['ref'] }, { p: ['hold'], on: ['-STR'] }] },
-    y: { b: '주의 106kHz', n: 'BPF(Y) 106kHz → 45PR 여자 → 45PR(a) 자기유지', seq: [{ p: ['y'], on: ['45PR'] }, { p: ['ref'] }, { p: ['hold'] }] },
-  },
-};
-add('22', 'init', '7-22', '그림 7-22 45PR 여자회로');
-
-srFig('23', '[그림 7-23] 45SR 및 NSR 여자회로', 'img/ats/f23.jpg', 1002, 654, {
-  L: 57, R: 270, B: 600, top: 57, rows: [57, 134, 209, 278], rx: 162, hl: 20, RR: 948,
-  tr: [[312, 327, 348, 304, 348, 347], [390, 385, 428, 362, 428, 405], [470, 440, 507, 417, 507, 461], [548, 498, 585, 476, 585, 517]],
-  sr: [[800, 304], [800, 362], [800, 417], [800, 476]], nsr: [[707, 57], [848, 57]] });
-add('23', 'y', '7-23', '그림 7-23 45SR 및 NSR 여자회로');
-
-/* =========================================================
-   그림 7-24 AESR 여자회로
-   ========================================================= */
-FIG['24'] = {
-  title: '[그림 7-24] AESR 여자회로', img: 'img/ats/f24.jpg', w: 1297, h: 518, cr: 28,
-  ct: [[210, 247, 'h', 25, 'a', '45SR'], [210, 320, 'h', 25, 'a', 'FSR'], [210, 385, 'h', 25, 'a', 'ASOR']],
-  co: [[485, 247, '45SRR'], [743, 247, 'PG', 55, 'rgba(124,200,255,.35)'], [1173, 205, 'AESR', 50]],
-  P: { s45: [[60, 247], [548, 247], [548, 345]], sf: [[60, 247], [107, 247], [107, 320], [308, 320], [308, 247], [548, 247], [548, 345]], sa: [[60, 247], [107, 247], [107, 385], [308, 385], [308, 247], [548, 247], [548, 345]],
-    rr: [[483, 262], [483, 270], [610, 270]], pg: [[640, 247], [690, 247]], vp: [[800, 237], [875, 237]], sg: [[115, 70], [298, 70]], vt: [[628, 78], [840, 78], [840, 190], [875, 190]], out: [[1085, 205], [1115, 205]] },
-  sc: {
-    y: { b: '주의 · 초기 (45SR)', n: '45SR → 45SRR → P.G 45km/h → Comparator (Vp > Vt) → AESR', seq: [{ p: ['s45'], on: ['45SR', '45SRR'] }, { p: ['rr', 'pg'], on: ['PG'] }, { p: ['vp', 'sg', 'vt'] }, { p: ['out'], on: ['AESR'] }] },
-    g: { b: '진행 (FSR)', n: 'FSR → 45SRR → P.G 45km/h → AESR', seq: [{ p: ['sf'], on: ['FSR', '45SRR'] }, { p: ['rr', 'pg'], on: ['PG'] }, { p: ['vp', 'sg', 'vt'] }, { p: ['out'], on: ['AESR'] }] },
-    asos: { b: 'ASOS (ASOR2)', n: 'ASOR2 → 45SRR → P.G 45km/h → AESR', seq: [{ p: ['sa'], on: ['ASOR', '45SRR'] }, { p: ['rr', 'pg'], on: ['PG'] }, { p: ['vp', 'sg', 'vt'] }, { p: ['out'], on: ['AESR'] }] },
-    over: { b: '속도 초과', n: 'Vt > Vp → AESR 무여자', pre: ['45SR', '45SRR', 'PG', 'AESR'], seq: [{ p: ['s45', 'rr', 'pg'] }, { p: ['vp', 'sg', 'vt'], on: ['-AESR'] }] },
-  },
-};
-add('24', 'y', '7-24', '그림 7-24 AESR 여자회로');
 
 /* =========================================================
    그림 7-28 비상제동(안전 LOOP) 회로 — ATS 구간
@@ -544,12 +514,9 @@ ORDER.sort();
 const fkOf = S => FIG[S.atsfig] ? S.atsfig : '12';
 window.OVCTL.atsfig = { scene: 'atsfig', label: '그림', def: '12', rebuild: true, opts: ORDER.map(k => [k, FIG[k].ic]) };
 window.OVCTL.atsspd = { scene: 'atsfig', label: '흐름 속도', def: '1', opts: [['0', '❚❚ 정지'], ['0.2', '0.2배'], ['0.4', '0.4배'], ['0.6', '0.6배'], ['0.8', '0.8배'], ['1', '1배']] };
-const spdSig = S => {
-  const v = S.atsspd || '1'; if (v !== '0') S.atsLast = v;
-  const el = document.getElementById('scene'); if (el) el.classList.toggle('apause', v === '0' && S.scene === 'atsfig');
-  return S.atsLast || '1';
-};
-SC.atsfig = { cams: { full: [800, 380, 1600] }, sigx: S => fkOf(S) + ':' + (S['f' + fkOf(S)] || FIG[fkOf(S)].def) + ':' + spdSig(S), build: S => render(fkOf(S), S) };
+// 흐름 속도 · 정지: 다시 그리지 않고 지금 화면의 애니메이션 재생 속도만 바꿈
+window.OVCTL.atsspd.live = (v, S) => { if (v !== '0') S.atsLast = v; applyRate(); return v === '0'; };
+SC.atsfig = { cams: { full: [800, 380, 1600] }, sigx: S => fkOf(S) + ':' + (S['f' + fkOf(S)] || FIG[fkOf(S)].def), build: S => render(fkOf(S), S) };
 const topic = { id: 'atsfig', tab: 'sig', ic: 'ATS', name: 'ATS 회로도 (그림 7-9 ~ 7-28)', scene: 'atsfig', pins: [], no3d: true,
   get ctl() { return ['ov_atsfig', 'ov_atsspd', 'ov_f' + fkOf(window.__S || {})]; },
   steps: ORDER.map(k => { const F = FIG[k], sc = F.sc[F.def]; return { set: { atsfig: k, ['f' + k]: F.def }, cap: F.name + ' — ' + sc.n, base: Math.round(Math.max(7000, (sc.seq || []).length * GD * 1000 + 5000)), get dur() { return Math.round(this.base / (+((window.__S || {}).atsLast || '1') || 1)); }, focus: [] }; }) };

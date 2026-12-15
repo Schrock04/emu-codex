@@ -453,6 +453,8 @@ $('#panel').addEventListener('input', e => {
 $('#panel').addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
   const a = b.dataset.act;
+  /* 다시 그리지 않고 바로 적용하는 버튼 (예: ATS 회로도 흐름 속도 · 정지) */
+  if (a.startsWith('ov-')) { const [, k, v] = a.split('-'); const o = window.OVCTL && OVCTL[k]; if (o && o.live) { S[k] = v; if (o.live(v, S)) { S.playing = false; syncPlayBtn(); } syncPanel(); return; } }
   if (a === 'elec-run') S.elecRun = true;
   if (a === 'elec-stop') S.elecRun = false;
   if (a === 'air-on') S.air = true;
