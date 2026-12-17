@@ -292,8 +292,8 @@ FIGS['29'] = {
     let a = '';
     a += pipe('c', 'M718 545 H870');
     a += pipe('mr', 'M760 690 H1570') + pipe('mr', 'M900 690 V570');
-    a += pipe('p1', 'M900 400 V335') + pipe('p1', 'M900 380 H790 V285 H768');
-    a += pipe('p2', 'M900 304 V240') + pipe('p2', 'M900 120 V85 H1010 V615');
+    a += pipe('p1', 'M900 400 V336') + pipe('p1', 'M900 336 V300') + pipe('p1', 'M900 380 H790 V285 H768');
+    a += pipe('p2', 'M900 270 V240') + pipe('p2', 'M900 120 V85 H1010 V615');
     [[290, 1095, 0], [350, 1185, 1], [410, 1275, 1], [470, 1365, 1], [530, 1455, 1]].forEach(([y, x]) => a += pipe('p2', `M1010 ${y} H${x} V100`));
     a += pipe('p2', 'M1010 615 H1280');
     a += `<rect data-tank="p1" ${K('t1')} x="870" y="400" width="60" height="170" rx="14" style="fill:${YEL};fill-opacity:0;stroke:${INK};stroke-width:1.4;cursor:help"/>` + tx(900, 476, '제1', 'tiny', 'middle') + tx(900, 494, '공기통', 'tiny', 'middle');
@@ -619,8 +619,10 @@ function airTick(s, dt) {
   if (!dt) { airPaint(s, 0); return; }
   const run = [...s.cur].some(e => e.id === 'ACM');
   const p0 = s.P1, q0 = s.P2;
-  if (run) s.P1 = Math.min(8.5, s.P1 + 0.5 * dt);
-  s.vent = run && s.P1 >= 8.5;
+  // 안전밸브 (ACM ~ 역지밸브 사이): ACM 쪽 압력 8.5부터 열리기 시작해 9.0 전에 다 열림 → 그 이상 못 올라감
+  const pc = s.P1 + 0.3, ven = run ? Math.max(0, Math.min(1.3, (pc - 8.5) / 0.4)) : 0;
+  if (run) s.P1 = Math.min(8.7, s.P1 + 0.5 * dt * (1 - ven));
+  s.vent = run && pc >= 8.5;
   if (s.MR > s.P1) s.P1 = Math.min(s.MR, s.P1 + 1.4 * dt);
   if (s.P1 > s.P2 && s.P2 < 5) s.P2 = Math.min(Math.min(s.P1, 5), s.P2 + 0.9 * dt);
   if (!s.fault.has('ACMG')) {
@@ -906,7 +908,7 @@ function showAir(s, k, x, y) {
   openPop(s, `<div class="ap-h"><b>${A[0]}</b><em>${A[1]}</em></div><p class="ap-d">${A[2]}</p>`, x, y);
 }
 const acmRun = s => [...s.cur].some(e => e.id === 'ACM');
-const pC = s => acmRun(s) ? Math.min(s.P1 + 0.3, 8.8) : 0;
+const pC = s => acmRun(s) ? Math.min(s.P1 + 0.3, 9.0) : 0;
 const flowTxt = on => on ? '<b class="g">공기 흐름</b>' : '흐름 없음';
 const AIRD = {
   c: ['ACM 토출관', '공기관', 'ACM → 역지밸브 → 제1공기통. ACM이 압축한 공기가 지나가는 관입니다.', s => row('압력', fP(pC(s))) + row('상태', acmRun(s) ? '<b class="g">ACM 구동 → 압축 공기 보냄</b>' : 'ACM 정지')],
@@ -919,7 +921,7 @@ const AIRD = {
   cvB: ['역지밸브 (제1공기통 → 감압밸브)', '역지밸브', '제1공기통 → 감압밸브 한 방향으로만 보냅니다.', s => row('들어오는 쪽', fP(s.P1)) + row('나가는 쪽', fP(Math.min(s.P1, Math.max(s.P2, s.P1)))) + row('밸브', s.rise && s.rise.p2 ? '<b class="g">열림 (공기 통과)</b>' : '닫힘 (압력 같음)')],
   cvM: ['역지밸브 (MR관 → 제1공기통)', '역지밸브', 'MR관 공기는 제1공기통 쪽으로만 들어갑니다. 그래서 ACM에서 압축한 공기는 M\u2032차에서만 쓰입니다 (교재 2.2 (5)).', s => row('MR 쪽', fP(s.MR)) + row('제1공기통 쪽', fP(s.P1)) + row('밸브', s.MR > s.P1 + 0.01 ? '<b class="g">열림 (MR → 제1공기통)</b>' : '닫힘')],
   rv: ['감압밸브', '압력 조정', '제1공기통 압력을 5㎏/㎠로 낮춰(압력 변환) 제2공기통으로 보냅니다. 교재 그림의 감압밸브는 작은 사각 상자이고, 꺾쇠(∧) 상자는 역지밸브입니다.', s => row('들어오는 압력', fP(s.P1)) + row('나가는 압력', fP(s.P2)) + row('설정', '5.0 ㎏/㎠')],
-  sv: ['안전밸브', '안전밸브', 'ACM과 제1공기통 사이에 있습니다. ACMG가 고장 나 ACM이 계속 압축하면 일정 이상의 압력을 대기로 내보냅니다. 교재에 동작 압력 값이 없어 화면에서는 8.5㎏/㎠로 두었습니다.', s => row('압력', fP(pC(s))) + row('밸브', s.vent ? '<b class="r">열림 → 대기로 배기 중</b>' : '닫힘')],
+  sv: ['안전밸브', '안전밸브', 'ACM과 제1공기통 사이에 있습니다. ACMG가 고장 나 ACM이 계속 압축하면 일정 이상의 압력을 대기로 내보냅니다. 교재에는 동작 압력 값이 없어 8.5~9.0㎏/㎠에서 열리게 했습니다 (8.5부터 열리기 시작).', s => row('압력', fP(pC(s))) + row('밸브', s.vent ? '<b class="r">열림 → 대기로 배기 중</b>' : '닫힘') + row('여는 압력', '8.5 ~ 9.0 ㎏/㎠')],
   acmg: ['ACMG 압력 실린더', '조압기', '제1공기통 공기가 피스톤을 밀어 스프링을 누르면 막대가 접점을 엽니다. 7.5㎏/㎠ 이상 차단(ACM 정지), 6.5㎏/㎠ 이하 연결(ACM 구동).', s => row('실린더 압력', fP(s.P1)) + row('접점', s.acmgClosed ? '연결 (ACM 구동 회로)' : '차단') + (s.fault.has('ACMG') ? row('고장', '<b class="r">압력이 올라도 접점이 안 열림</b>') : '')],
   ADCg: ['ADCg', '교직절환기', 'M\u2032차 옥상. 교류 · 직류 구간에 맞춰 회로를 바꿉니다. 5㎏/㎠ 공기로 동작합니다.', s => row('공급 압력', fP(s.P2))],
   MCB: ['MCB', '주차단기', 'M\u2032차 옥상. 5㎏/㎠ 공기로 투입 · 차단 동작합니다.', s => row('공급 압력', fP(s.P2))],
