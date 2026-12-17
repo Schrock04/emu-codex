@@ -1,0 +1,842 @@
+/* =========================================================
+   EMU CODEX 장면 10 — 새 헤더 '회로도' (전기동차 구조 및 기능 2장 특고압 회로)
+   그림 2-22 103선 가압 회로 · 그림 2-24 운전실 선택 회로 · 그림 2-29 ACM 공기 배관 및 사용 기기
+   - 기호는 교재 2장(표 2-1 ~ 2-6) 기준: 회로 차단기 · 스위치 · 연결점 · 계전기 코일 · a/b 연동 · 표시등 ·
+     전자 접촉기 주 접점 · 기계적 보조 접점 · 점퍼선 · 다이오드 · LGS 및 접지
+   - 회로는 그림을 보고 직접 다시 그림(벡터). 전기는 전원에서부터 길이 순서대로 차례로 흐르고,
+     계전기 코일에 전기가 닿으면 잠시 뒤 여자 → 연동이 바뀌고 → 다시 흐름을 계산함.
+   - 그림 속 제동 핸들(S2 · S9) · 푸시버튼 · 회로 차단기 · LGS · PanR · MCBR2 는 직접 눌러 조작.
+   ========================================================= */
+(() => {
+Object.assign(window.OVCTL, {
+  ck22: { scene: 'ck22', label: '상황', def: 'ok', opts: [['ok', '정상 (처음)'], ['nobat', '축전지 전압 없음'], ['kn1', '전부 BatKN1 차단'], ['kn2', 'T1 BatKN2 차단'], ['s2', '전부 S2 접점 불량'], ['lgs', '전부 LGS 차단']] },
+  ck24: { scene: 'ck24', label: '상황', def: 'ok', opts: [['ok', '정상 (103선 가압 완료)'], ['hcr2', '전부 HCR2 코일 단선'], ['hcrn', '전부 HCRN 차단'], ['dd1', '전부 Dd1 고장'], ['lgs', '후부 LGS 차단'], ['nobat', '103선 무가압']] },
+  ck29: { scene: 'ck29', label: '상황', def: 'ok', opts: [['ok', '공기 없음 (처음)'], ['full', '공기 충분 (7.5 이상)'], ['acmg', 'ACMG 고장'], ['mcb', 'MCB 투입 후'], ['acmn', 'ACMN 차단'], ['nobat', '축전지 전압 없음']] },
+  ckspd: { scene: null, label: '흐름 속도', def: '1', opts: [['0', '❚❚ 정지'], ['0.25', '0.25배'], ['0.5', '0.5배'], ['1', '1배'], ['2', '2배']] },
+  ckrst: { scene: null, label: '다시', def: 'x', opts: [['go', '↺ 처음 상태로']] },
+  ckc: { scene: null, label: '', def: '', opts: [] },
+});
+OVCTL.ckspd.live = () => false;
+OVCTL.ckrst.live = (v, S) => { if (SIM) { initSim(SIM.fk, SIM.sk, document.getElementById('ckroot')); } S.ckrst = 'x'; return false; };
+const V = (S, k) => S[k] || OVCTL[k].def;
+
+/* ---------- 색 · 크기 ---------- */
+const COL = { '103': '#ff5a5a', '102': '#ffcf5a', '104': '#5aa9ff', '106': '#b08cff', '111': '#5aa9ff', '105': '#ffa64d', y: '#ffcf5a', r: '#ff5a5a', b: '#5aa9ff', p: '#b08cff', o: '#ffa64d', g: '#5fd38d' };
+const DIM = '#3b4249', INK = '#c9d1d9', GRN = '#5fd38d', RED = '#ff4d4d', YEL = '#ffcf5a';
+const SPEED = 300;            // 전기가 퍼지는 빠르기 (그림 px / 초, 1배)
+const HOLD = 0.35;            // 코일에 전기가 닿은 뒤 여자까지
+const HALF = { c: 19, nfb: 19, lgs: 19, pb: 19, mc: 7, coil: 22, lamp: 14, d: 10, mot: 18, res: 14, bk: 34, bat: 34, acmg: 19, jp: 14 };
+
+/* ---------- 모델 만들기 도구 ---------- */
+const Mk = () => ({ N: {}, E: [], gnd: new Set(), src: [], deco: '', top: '' });
+const nd = (M, p) => { if (typeof p === 'string') return p; const id = p[0] + ',' + p[1]; M.N[id] = p; return id; };
+const W = (M, a, b, ln, via = [], o = {}) => { M.E.push(Object.assign({ k: 'w', a: nd(M, a), b: nd(M, b), ln, via }, o)); };
+const Cp = (M, k, id, a, b, o = {}) => { const e = Object.assign({ k, id, a: nd(M, a), b: nd(M, b) }, o); M.E.push(e); return e; };
+const GND = (M, p) => M.gnd.add(nd(M, p));
+function bus(M, ln, y, xs) {
+  let prev = null;
+  xs.forEach(x => {
+    if (typeof x === 'string') { const X = +x.slice(1), a = [X - 14, y], b = [X + 14, y]; if (prev) W(M, prev, a, ln); Cp(M, 'jp', null, a, b, { ln }); prev = b; }
+    else { const p = [x, y]; if (prev) W(M, prev, p, ln); prev = p; }
+  });
+}
+const tx = (x, y, s, cls = 'tiny', a = 'start', ex = '') => T(x, y, s, cls, a, ex);
+const dashV = (x, y1, y2) => `<line x1="${x}" y1="${y1}" x2="${x}" y2="${y2}" style="stroke:#5b636b;stroke-width:1.2;stroke-dasharray:14 4 2 4"/>`;
+const segOf = pts => { let len = 0; for (let i = 1; i < pts.length; i++) len += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); return { d: 'M' + pts.map(p => p[0] + ' ' + p[1]).join(' L'), len }; };
+
+function prep(M) {
+  M.E.forEach((e, i) => { e.i = i; if (!e.id) e.id = 'e' + i; e.col = COL[e.ln] || M.defc || YEL; });
+  M.E.forEach(e => {
+    const A = M.N[e.a], B = M.N[e.b];
+    if (e.k === 'w') { e.segs = [segOf([A, ...(e.via || []), B])]; e.len = e.segs[0].len; return; }
+    const vert = A[0] === B[0]; e.ax = vert ? 'v' : 'h';
+    const ia = vert ? 1 : 0, sg = Math.sign(B[ia] - A[ia]) || 1; e.sg = sg;
+    const mid = e.at != null ? e.at : (A[ia] + B[ia]) / 2, h = HALF[e.k] || 15;
+    e.c = vert ? [A[0], mid] : [mid, A[1]];
+    const t1 = vert ? [A[0], mid - sg * h] : [mid - sg * h, A[1]], t2 = vert ? [A[0], mid + sg * h] : [mid + sg * h, A[1]];
+    if (e.k === 'jp') e.segs = [{ d: `M${A[0]} ${A[1]} Q${e.c[0]} ${e.c[1] + 30} ${B[0]} ${B[1]}`, len: 44 }];
+    else e.segs = [[A, t1], [t2, B]].filter(p => Math.hypot(p[1][0] - p[0][0], p[1][1] - p[0][1]) > 0.5).map(segOf);
+    e.len = e.segs.reduce((s, q) => s + q.len, 0) + (e.k === 'jp' ? 0 : 2 * h);
+  });
+  const deg = {}; M.E.forEach(e => { if (e.k === 'bat') return; deg[e.a] = (deg[e.a] || 0) + 1; deg[e.b] = (deg[e.b] || 0) + 1; });
+  M.dots = Object.keys(deg).filter(k => deg[k] >= 3).map(k => M.N[k]);
+}
+
+/* =========================================================
+   그림 2-22 103선 가압 회로
+   ========================================================= */
+const FIGS = {};
+FIGS['22'] = {
+  title: '[그림 2-22] 103선 가압 회로', def: 'ok', batV: 84,
+  relays: { BatK_F: { nm: 'BatK (전부 TC)' }, BatK_T: { nm: 'BatK (T1)' }, BatK_R: { nm: 'BatK (후부 TC)' }, PanR: { nm: 'PanR (Pan 상승)', ext: 1 } },
+  sc: {
+    ok: { n: '정상 — 제동 핸들 취거, Pan 하강 상태에서 시작' },
+    nobat: { n: '축전지 전압 없음 (방전)', batV: 0 },
+    kn1: { n: '전부 TC BatKN1 차단 — 핸들을 넣어도 104선 무가압', off: ['BatKN1F'] },
+    kn2: { n: 'T1 BatKN2 차단 — T1 BatK만 여자 안 됨', off: ['BatKN2T'] },
+    s2: { n: '전부 S2 접점 불량 — 핸들 투입해도 104선 무가압', fault: ['S2F'] },
+    lgs: { n: '전부 TC LGS(BatK 쪽) 차단 — 전부 TC BatK 여자 안 됨', off: ['LGS2F'] },
+  },
+  build(M) {
+    M.defc = COL['103'];
+    [450, 610, 790, 1030, 1190].forEach(x => M.deco += dashV(x, 30, 690));
+    [['TC', 230], ["M · M'", 530], ["T · M'", 700], ['T1', 910], ["T · M · M'", 1110], ['TC', 1390]].forEach(([s, x]) => M.deco += tx(x, 40, s, 'lbl b', 'middle'));
+    bus(M, '103', 110, [20, 315, 'J450', 'J610', 'J790', 920, 'J1030', 'J1190', 1320, 1580]);
+    bus(M, '102', 160, [20, 90, 255, 'J450', 'J610', 'J790', 980, 'J1030', 'J1190', 1380, 1530, 1580]);
+    bus(M, '104', 210, [20, 200, 370, 'J450', 'J610', 'J790', 860, 'J1030', 'J1190', 1260, 1440, 1580]);
+    [[20, 104], [520, 104], [1500, 104]].forEach(([x, y]) => { M.deco += tx(x + 8, y - 2, '103') + tx(x + 8, y + 48, '102') + tx(x + 8, y + 98, '104'); });
+    // ---- 전부 TC ----
+    Cp(M, 'nfb', 'BatKN1F', [90, 160], [90, 290], { lab: 'BatKN1', ln: '102', click: 1, dk: 'BatKN1' });
+    W(M, [90, 290], [90, 420], '102'); M.deco += tx(62, 365, '102a');
+    Cp(M, 'bk', 'S2F', [90, 420], [200, 420], { lab: 'S2', ln: '104', click: 1, dk: 'S2', at: 145 });
+    W(M, [200, 420], [200, 210], '104');
+    Cp(M, 'nfb', 'BatN1F', [255, 160], [255, 300], { at: 205, lab: 'BatN1', ln: '102', click: 1, dk: 'BatN1', lp: [-24, 5, 'end'] });
+    W(M, [255, 300], [255, 470], '102'); M.deco += tx(232, 400, '101', 'tiny', 'end');
+    Cp(M, 'bat', 'BatF', [255, 470], [255, 560], { lab: 'Battery', dk: 'Bat', lp: [24, 5, 'start'] });
+    Cp(M, 'lgs', 'LGS1F', [255, 560], [255, 640], { lab: 'LGS', click: 1, dk: 'LGS', ln: '102' }); GND(M, [255, 640]);
+    W(M, [255, 470], [315, 470], '102');
+    Cp(M, 'mc', 'BatKcF', [315, 470], [315, 310], { rel: 'BatK_F', lab: 'BatK', dk: 'BatKc', at: 420 });
+    Cp(M, 'nfb', 'BatN2F', [315, 310], [315, 110], { lab: 'BatN2', click: 1, dk: 'BatN2', at: 258 });
+    M.deco += tx(322, 300, '101a');
+    W(M, [315, 310], [436, 310], '103'); Cp(M, 'jp', null, [436, 310], [464, 310], { ln: '103' });
+    W(M, [464, 310], [500, 310], '103');
+    Cp(M, 'c', 'PanRF', [500, 310], [560, 310], { rel: 'PanR', nc: 'a', lab: 'PanR', click: 'PanR', dk: 'PanR' });
+    W(M, [560, 310], [464, 350], '103', [[590, 310], [590, 350]]); M.deco += tx(520, 368, '101b', 'tiny', 'middle');
+    Cp(M, 'jp', null, [464, 350], [436, 350], { ln: '103' });
+    Cp(M, 'd', 'Dd2F', [436, 350], [370, 350], { at: 405, lab: 'Dd', dk: 'Dd', lp: [0, -16, 'middle'] });
+    Cp(M, 'd', 'Dd1F', [370, 210], [370, 350], { ln: '104', at: 290, lab: 'Dd', dk: 'Dd', lp: [16, 5, 'start'] }); M.deco += tx(382, 262, '104a');
+    Cp(M, 'nfb', 'BatKN2F', [370, 350], [370, 450], { ln: '104', lab: 'BatKN2', click: 1, dk: 'BatKN2' });
+    Cp(M, 'coil', 'BatKF', [370, 450], [370, 560], { ln: '104', rel: 'BatK_F', lab: 'BatK', dk: 'BatK' });
+    Cp(M, 'lgs', 'LGS2F', [370, 560], [370, 640], { ln: '104', lab: 'LGS', click: 1, dk: 'LGS' }); GND(M, [370, 640]);
+    M.deco += tx(145, 490, 'BRAKE SWITCH (Re-1~7-Em)', 'tiny', 'middle');
+    // ---- T1 ----
+    Cp(M, 'd', 'Dd1T', [860, 210], [860, 350], { ln: '104', at: 290, lab: 'Dd', dk: 'Dd', lp: [16, 5, 'start'] });
+    Cp(M, 'nfb', 'BatKN2T', [860, 350], [860, 450], { ln: '104', lab: 'BatKN2', click: 1, dk: 'BatKN2', lp: [-24, 5, 'end'] });
+    Cp(M, 'coil', 'BatKT', [860, 450], [860, 560], { ln: '104', rel: 'BatK_T', lab: 'BatK', dk: 'BatK', lp: [-28, 5, 'end'] });
+    Cp(M, 'lgs', 'LGS2T', [860, 560], [860, 640], { ln: '104', lab: 'LGS', click: 1, dk: 'LGS', lp: [-24, 5, 'end'] }); GND(M, [860, 640]);
+    Cp(M, 'nfb', 'BatN2T', [920, 110], [920, 310], { lab: 'BatN2', click: 1, dk: 'BatN2', at: 258 });
+    Cp(M, 'mc', 'BatKcT', [920, 310], [920, 470], { rel: 'BatK_T', lab: 'BatK', dk: 'BatKc', at: 420 });
+    W(M, [920, 470], [980, 470], '102');
+    Cp(M, 'nfb', 'BatN1T', [980, 160], [980, 300], { at: 205, ln: '102', lab: 'BatN1', click: 1, dk: 'BatN1' });
+    W(M, [980, 300], [980, 470], '102');
+    Cp(M, 'bat', 'BatT', [980, 470], [980, 560], { lab: 'Battery', dk: 'Bat' });
+    Cp(M, 'lgs', 'LGS1T', [980, 560], [980, 640], { ln: '102', lab: 'LGS', click: 1, dk: 'LGS' }); GND(M, [980, 640]);
+    W(M, [920, 310], [804, 310], '103'); Cp(M, 'jp', null, [804, 310], [776, 310], { ln: '103' }); W(M, [776, 310], [740, 310], '103');
+    Cp(M, 'c', 'PanRT', [740, 310], [680, 310], { rel: 'PanR', nc: 'a', lab: 'PanR', click: 'PanR', dk: 'PanR' });
+    W(M, [680, 310], [776, 350], '103', [[650, 310], [650, 350]]);
+    Cp(M, 'jp', null, [776, 350], [804, 350], { ln: '103' });
+    Cp(M, 'd', 'Dd2T', [804, 350], [860, 350], { at: 832, lab: 'Dd', dk: 'Dd', lp: [0, -16, 'middle'] });
+    // ---- 후부 TC ----
+    Cp(M, 'd', 'Dd1R', [1260, 210], [1260, 350], { ln: '104', at: 290, lab: 'Dd', dk: 'Dd', lp: [16, 5, 'start'] });
+    Cp(M, 'nfb', 'BatKN2R', [1260, 350], [1260, 450], { ln: '104', lab: 'BatKN2', click: 1, dk: 'BatKN2', lp: [-24, 5, 'end'] });
+    Cp(M, 'coil', 'BatKR', [1260, 450], [1260, 560], { ln: '104', rel: 'BatK_R', lab: 'BatK', dk: 'BatK', lp: [-28, 5, 'end'] });
+    Cp(M, 'lgs', 'LGS2R', [1260, 560], [1260, 640], { ln: '104', lab: 'LGS', click: 1, dk: 'LGS', lp: [-24, 5, 'end'] }); GND(M, [1260, 640]);
+    Cp(M, 'nfb', 'BatN2R', [1320, 110], [1320, 310], { lab: 'BatN2', click: 1, dk: 'BatN2', at: 258 });
+    Cp(M, 'mc', 'BatKcR', [1320, 310], [1320, 470], { rel: 'BatK_R', lab: 'BatK', dk: 'BatKc', at: 420 });
+    W(M, [1320, 470], [1380, 470], '102');
+    Cp(M, 'nfb', 'BatN1R', [1380, 160], [1380, 300], { at: 205, ln: '102', lab: 'BatN1', click: 1, dk: 'BatN1' });
+    W(M, [1380, 300], [1380, 470], '102');
+    Cp(M, 'bat', 'BatR', [1380, 470], [1380, 560], { lab: 'Battery', dk: 'Bat', lp: [-24, 5, 'end'] });
+    Cp(M, 'lgs', 'LGS1R', [1380, 560], [1380, 640], { ln: '102', lab: 'LGS', click: 1, dk: 'LGS' }); GND(M, [1380, 640]);
+    W(M, [1320, 310], [1204, 310], '103'); Cp(M, 'jp', null, [1204, 310], [1176, 310], { ln: '103' }); W(M, [1176, 310], [1150, 310], '103');
+    Cp(M, 'c', 'PanRR', [1150, 310], [1090, 310], { rel: 'PanR', nc: 'a', lab: 'PanR', click: 'PanR', dk: 'PanR' });
+    W(M, [1090, 310], [1176, 350], '103', [[1060, 310], [1060, 350]]);
+    Cp(M, 'jp', null, [1176, 350], [1204, 350], { ln: '103' });
+    Cp(M, 'd', 'Dd2R', [1204, 350], [1260, 350], { at: 1232, lab: 'Dd', dk: 'Dd', lp: [0, -16, 'middle'] });
+    Cp(M, 'nfb', 'BatKN1R', [1530, 160], [1530, 290], { ln: '102', lab: 'BatKN1', click: 1, dk: 'BatKN1' });
+    W(M, [1530, 290], [1530, 420], '102');
+    Cp(M, 'bk', 'S2R', [1530, 420], [1440, 420], { lab: 'S2', ln: '104', click: 1, dk: 'S2', at: 1485 });
+    W(M, [1440, 420], [1440, 210], '104');
+    M.deco += tx(1485, 490, 'BRAKE SWITCH', 'tiny', 'middle') + tx(1485, 506, '(Re-1~7-Em)', 'tiny', 'middle');
+  },
+  meter(s) { const on = s.lit.size && [...s.lit.keys()].some(e => e.ln === '103' && e.k === 'w' && e.a === '20,110'); return `103선 축전지 전압계  <tspan style="fill:${on ? YEL : '#8a939b'}">${on ? 'DC ' + s.batV + 'V' : '0V'}</tspan>`; },
+};
+
+/* =========================================================
+   그림 2-24 운전실 선택 회로
+   ========================================================= */
+FIGS['24'] = {
+  title: '[그림 2-24] 운전실 선택 회로', def: 'ok', batV: 84,
+  relays: { HCR_F: { nm: 'HCR1~4 (전부 TC)' }, TCR_F: { nm: 'TCR1 · 2 (전부 TC)' }, HCR_R: { nm: 'HCR1~4 (후부 TC)' }, TCR_R: { nm: 'TCR1 · 2 (후부 TC)' }, BatK_F: { nm: 'BatK', ext: 1, hide: 1 }, BatK_T: { nm: 'BatK', ext: 1, hide: 1 }, BatK_R: { nm: 'BatK', ext: 1, hide: 1 } },
+  sc: {
+    ok: { n: '정상 — 103선 가압 완료(BatK 여자), 제동 핸들은 양쪽 모두 취거', rel: { BatK_F: 1, BatK_T: 1, BatK_R: 1 } },
+    hcr2: { n: '전부 TC HCR2 코일 단선 — 직렬이라 HCR1~4 모두 무여자', rel: { BatK_F: 1, BatK_T: 1, BatK_R: 1 }, fault: ['HCR2F'] },
+    hcrn: { n: '전부 TC HCRN 차단 — S9까지 전원이 오지 않음', rel: { BatK_F: 1, BatK_T: 1, BatK_R: 1 }, off: ['HCRNF'] },
+    dd1: { n: '전부 TC Dd1 고장(개방) — 전부 HCR은 여자, 106선 무가압 → 후부 TCR 무여자', rel: { BatK_F: 1, BatK_T: 1, BatK_R: 1 }, fault: ['Dd1F'] },
+    lgs: { n: '후부 TC LGS 차단 — 후부 TCR1 · 2 여자 안 됨', rel: { BatK_F: 1, BatK_T: 1, BatK_R: 1 }, off: ['LGSR'] },
+    nobat: { n: '103선 무가압 (축전지 전압 없음)', batV: 0 },
+  },
+  build(M) {
+    M.defc = COL['103'];
+    [520, 660, 820, 960].forEach(x => M.deco += dashV(x, 30, 690));
+    [['TC', 250], ["M · M' · T · M'", 590], ['T1', 740], ["T · M · M'", 890], ['TC', 1300]].forEach(([s, x]) => M.deco += tx(x, 40, s, 'lbl b', 'middle'));
+    bus(M, '103', 70, [30, 140, 420, 'J520', 'J660', 740, 'J820', 'J960', 1060, 1460, 1570]);
+    M.deco += tx(36, 62, '103') + tx(600, 62, '103') + tx(1500, 62, '103');
+    // 축전지 · BatK (103선 가압 상태를 만드는 쪽)
+    [[420, 'F'], [740, 'T'], [1060, 'R']].forEach(([x, k]) => {
+      Cp(M, 'nfb', 'BatN2' + k, [x, 70], [x, 160], { lab: 'BatN2', click: 1, dk: 'BatN2' });
+      Cp(M, 'mc', 'BatKc' + k, [x, 160], [x, 220], { rel: 'BatK_' + k, lab: 'BatK', dk: 'BatKc' });
+      Cp(M, 'bat', 'Bat' + k, [x, 220], [x, 320], { lab: 'Battery', dk: 'Bat' }); GND(M, [x, 320]);
+    });
+    // ---- 전부 TC ----
+    Cp(M, 'nfb', 'HCRNF', [140, 70], [140, 170], { ln: '105', lab: 'HCRN', click: 1, dk: 'HCRN' });
+    W(M, [140, 170], [140, 400], '105'); M.deco += tx(112, 300, '105a', 'tiny', 'end');
+    Cp(M, 'bk', 'S9F', [140, 400], [470, 400], { ln: '105', lab: 'S9', click: 1, dk: 'S9', at: 255 });
+    M.deco += tx(255, 338, 'BRAKE SWITCH (Re-1~7-Em)', 'tiny', 'middle');
+    Cp(M, 'c', 'TCR1bF', [470, 400], [470, 490], { ln: '105', rel: 'TCR_F', nc: 'b', lab: 'TCR1', dk: 'TCRc' });
+    Cp(M, 'coil', 'HCR1F', [470, 490], [380, 490], { ln: '105', rel: 'HCR_F', lab: 'HCR1', dk: 'HCR' });
+    Cp(M, 'coil', 'HCR2F', [380, 490], [290, 490], { ln: '105', rel: 'HCR_F', lab: 'HCR2', dk: 'HCR' });
+    Cp(M, 'coil', 'HCR3F', [290, 490], [200, 490], { ln: '105', rel: 'HCR_F', lab: 'HCR3', dk: 'HCR' });
+    Cp(M, 'coil', 'HCR4F', [200, 490], [110, 490], { ln: '105', rel: 'HCR_F', lab: 'HCR4', dk: 'HCR' });
+    W(M, [110, 490], [50, 590], '105', [[50, 490]]);
+    Cp(M, 'c', 'HCR1aF', [470, 490], [470, 540], { ln: '106', rel: 'HCR_F', nc: 'a', lab: 'HCR1', dk: 'HCRc' });
+    Cp(M, 'd', 'Dd1F', [470, 540], [470, 590], { ln: '106', lab: 'Dd1', dk: 'Dd' });
+    bus(M, '106', 590, [470, 'J520', 'J660', 'J820', 'J960', 1130]);
+    M.deco += tx(600, 608, '106', 'tiny', 'middle') + tx(890, 608, '106', 'tiny', 'middle');
+    Cp(M, 'c', 'HCR1bF', [470, 590], [360, 590], { ln: '106', rel: 'HCR_F', nc: 'b', lab: 'HCR1', dk: 'HCRc', lp: [0, 34, 'middle'] });
+    Cp(M, 'coil', 'TCR1F', [360, 590], [270, 590], { ln: '106', rel: 'TCR_F', lab: 'TCR1', dk: 'TCR' });
+    Cp(M, 'coil', 'TCR2F', [270, 590], [180, 590], { ln: '106', rel: 'TCR_F', lab: 'TCR2', dk: 'TCR' });
+    W(M, [180, 590], [50, 590], '106');
+    Cp(M, 'lgs', 'LGSF', [50, 590], [50, 670], { ln: '106', lab: 'LGS', click: 1, dk: 'LGS' }); GND(M, [50, 670]);
+    // ---- 후부 TC ----
+    Cp(M, 'nfb', 'HCRNR', [1460, 70], [1460, 170], { ln: '105', lab: 'HCRN', click: 1, dk: 'HCRN', lp: [-24, 5, 'end'] });
+    W(M, [1460, 170], [1460, 400], '105'); M.deco += tx(1488, 300, '105a');
+    Cp(M, 'bk', 'S9R', [1460, 400], [1130, 400], { ln: '105', lab: 'S9', click: 1, dk: 'S9', at: 1345 });
+    M.deco += tx(1345, 338, 'BRAKE SWITCH (Re-1~7-Em)', 'tiny', 'middle');
+    Cp(M, 'c', 'TCR1bR', [1130, 400], [1130, 490], { ln: '105', rel: 'TCR_R', nc: 'b', lab: 'TCR1', dk: 'TCRc', lp: [-24, 5, 'end'] });
+    Cp(M, 'coil', 'HCR1R', [1130, 490], [1220, 490], { ln: '105', rel: 'HCR_R', lab: 'HCR1', dk: 'HCR' });
+    Cp(M, 'coil', 'HCR2R', [1220, 490], [1310, 490], { ln: '105', rel: 'HCR_R', lab: 'HCR2', dk: 'HCR' });
+    Cp(M, 'coil', 'HCR3R', [1310, 490], [1400, 490], { ln: '105', rel: 'HCR_R', lab: 'HCR3', dk: 'HCR' });
+    Cp(M, 'coil', 'HCR4R', [1400, 490], [1490, 490], { ln: '105', rel: 'HCR_R', lab: 'HCR4', dk: 'HCR' });
+    W(M, [1490, 490], [1550, 590], '105', [[1550, 490]]);
+    Cp(M, 'c', 'HCR1aR', [1130, 490], [1130, 540], { ln: '106', rel: 'HCR_R', nc: 'a', lab: 'HCR1', dk: 'HCRc', lp: [-24, 5, 'end'] });
+    Cp(M, 'd', 'Dd1R', [1130, 540], [1130, 590], { ln: '106', lab: 'Dd1', dk: 'Dd', lp: [-16, 5, 'end'] });
+    Cp(M, 'c', 'HCR1bR', [1130, 590], [1240, 590], { ln: '106', rel: 'HCR_R', nc: 'b', lab: 'HCR1', dk: 'HCRc', lp: [0, 34, 'middle'] });
+    Cp(M, 'coil', 'TCR1R', [1240, 590], [1330, 590], { ln: '106', rel: 'TCR_R', lab: 'TCR1', dk: 'TCR' });
+    Cp(M, 'coil', 'TCR2R', [1330, 590], [1420, 590], { ln: '106', rel: 'TCR_R', lab: 'TCR2', dk: 'TCR' });
+    W(M, [1420, 590], [1550, 590], '106');
+    Cp(M, 'lgs', 'LGSR', [1550, 590], [1550, 670], { ln: '106', lab: 'LGS', click: 1, dk: 'LGS', lp: [-24, 5, 'end'] }); GND(M, [1550, 670]);
+  },
+  meter(s) {
+    const f = s.R.HCR_F.on ? '전부 운전실' : s.R.TCR_F.on ? '후부 운전실' : '선택 안 됨', r = s.R.HCR_R.on ? '전부 운전실' : s.R.TCR_R.on ? '후부 운전실' : '선택 안 됨';
+    const c = t => t === '선택 안 됨' ? '#8a939b' : t === '전부 운전실' ? GRN : '#b08cff';
+    return `왼쪽 TC <tspan style="fill:${c(f)}">${f}</tspan>   ·   오른쪽 TC <tspan style="fill:${c(r)}">${r}</tspan>`;
+  },
+};
+
+/* =========================================================
+   그림 2-29 ACM 공기 배관 및 사용 기기 (+ 그림 2-27 ACM 구동 회로)
+   ========================================================= */
+FIGS['29'] = {
+  title: '[그림 2-29] ACM 공기 배관 및 사용 기기', def: 'ok', air: 1,
+  relays: { ACMK: { nm: 'ACMK' }, MCBR2: { nm: 'MCBR2 (MCB 투입)', ext: 1 } },
+  sc: {
+    ok: { n: '공기가 없는 상태 — 제1 · 제2공기통 0, MCB 투입 전', P1: 0, P2: 0 },
+    full: { n: '공기 충분 (7.5㎏/㎠ 이상) — ACMG가 회로를 끊어 ACM 구동 안 함', P1: 7.6, P2: 5 },
+    acmg: { n: 'ACMG 고장 — 7.5㎏/㎠ 이상에서도 ACM을 멈추지 못함 → 안전밸브 배기', P1: 0, P2: 0, fault: ['ACMG'] },
+    mcb: { n: 'MCB 투입 후 — MCBR2(b) 열림 → ACMCS를 눌러도 ACMK 여자 안 됨, MR(9) → 제1공기통', P1: 7, P2: 5, MR: 9, rel: { MCBR2: 1 } },
+    acmn: { n: 'ACMN 차단 — ACMK는 누르는 동안만 여자, ACM 전원 없음', P1: 0, P2: 0, off: ['ACMN'] },
+    nobat: { n: '축전지 전압 없음 — 103선 무가압', P1: 0, P2: 0, noSupply: 1 },
+  },
+  build(M) {
+    M.defc = COL['103']; M.src = [nd(M, [30, 70])];
+    [215, 290].forEach(x => M.deco += dashV(x, 30, 700));
+    M.deco += tx(90, 40, 'TC', 'lbl b', 'middle') + tx(252, 40, 'M', 'lbl b', 'middle') + tx(560, 40, "M'", 'lbl b', 'middle') + tx(36, 62, '103 (축전지)') + tx(760, 62, '103', 'tiny', 'end') + tx(236, 112, '111');
+    bus(M, '103', 70, [30, 90, 'J215', 'J290', 700, 790]);
+    bus(M, '111', 120, [170, 'J215', 'J290', 420, 470]);
+    // ---- TC ----
+    Cp(M, 'nfb', 'HCRN', [90, 70], [90, 160], { lab: 'HCRN', click: 1, dk: 'HCRN' });
+    Cp(M, 'pb', 'ACMCS_T', [90, 160], [90, 260], { ln: '111', lab: 'ACMCS', click: 1, dk: 'ACMCS' });
+    W(M, [90, 260], [170, 120], '111', [[170, 260]]); M.deco += tx(130, 278, '111', 'tiny', 'middle');
+    Cp(M, 'res', 'ReT', [90, 260], [90, 340], { ln: '111', lab: 'Re', dk: 'Re' });
+    Cp(M, 'lamp', 'LpT', [90, 340], [90, 450], { ln: '111', lab: 'ACMLp', dk: 'ACMLp' });
+    W(M, [90, 450], [90, 540], '111'); M.deco += tx(70, 500, '100c11', 'tiny', 'end');
+    Cp(M, 'lgs', 'LGST', [90, 540], [90, 620], { ln: '111', lab: 'LGS', click: 1, dk: 'LGS' }); GND(M, [90, 620]);
+    // ---- M' 전기 ----
+    Cp(M, 'nfb', 'ACMKN', [420, 120], [420, 210], { ln: '111', lab: 'ACMKN', click: 1, dk: 'ACMKN' });
+    W(M, [420, 210], [330, 210], '111');
+    Cp(M, 'res', 'ReM', [330, 210], [330, 290], { ln: '111', lab: 'Re', dk: 'Re', lp: [-22, 5, 'end'] });
+    Cp(M, 'lamp', 'LpM', [330, 290], [330, 420], { ln: '111', lab: 'ACMLp', dk: 'ACMLp', lp: [-22, 5, 'end'] }); M.deco += tx(318, 470, '111f', 'tiny', 'end');
+    W(M, [330, 420], [330, 640], '111');
+    W(M, [420, 210], [420, 345], '111'); W(M, [420, 345], [420, 450], '111'); M.deco += tx(408, 300, '111a', 'tiny', 'end');
+    Cp(M, 'd', 'Dd12', [420, 345], [540, 345], { ln: '111', at: 480, lab: 'Dd12', dk: 'Dd', lp: [0, -16, 'middle'] });
+    Cp(M, 'nfb', 'ACMN', [700, 70], [700, 165], { ln: '103', lab: 'ACMN', click: 1, dk: 'ACMN' });
+    Cp(M, 'pb', 'ACMCS_M', [700, 165], [470, 165], { ln: '111', at: 590, lab: 'ACMCS', click: 1, dk: 'ACMCS' });
+    W(M, [470, 165], [470, 120], '111');
+    W(M, [700, 165], [700, 240], '103'); M.deco += tx(712, 205, '111b');
+    Cp(M, 'd', 'Dd10', [700, 240], [540, 240], { ln: '103', at: 620, lab: 'Dd10', dk: 'Dd', lp: [0, -16, 'middle'] });
+    Cp(M, 'c', 'ACMKa', [540, 240], [540, 345], { ln: '103', rel: 'ACMK', nc: 'a', lab: 'ACMK', dk: 'ACMKc', lp: [-24, 5, 'end'] }); M.deco += tx(552, 270, '111d');
+    M.deco += tx(552, 362, '111e');
+    Cp(M, 'c', 'MCBR2b', [540, 345], [540, 430], { ln: '111', rel: 'MCBR2', nc: 'b', lab: 'MCBR2', click: 'MCBR2', dk: 'MCBR2', at: 392 });
+    W(M, [540, 430], [540, 470], '111'); M.deco += tx(552, 456, '111g');
+    Cp(M, 'coil', 'ACMKcoil', [540, 470], [540, 580], { ln: '111', rel: 'ACMK', lab: 'ACMK', dk: 'ACMK', lp: [-28, 5, 'end'] });
+    W(M, [540, 580], [540, 640], '111');
+    W(M, [330, 640], [540, 640], '111'); W(M, [540, 640], [700, 640], '103'); M.deco += tx(430, 656, '100c2', 'tiny', 'middle') + tx(620, 656, '100d3', 'tiny', 'middle');
+    Cp(M, 'lgs', 'LGSM', [540, 640], [540, 710], { ln: '111', lab: 'LGS', click: 1, dk: 'LGS', at: 672 }); GND(M, [540, 710]);
+    Cp(M, 'acmg', 'ACMG', [700, 240], [700, 330], { ln: '103', lab: 'ACMG', dk: 'ACMG', lp: [-24, 5, 'end'] });
+    Cp(M, 'mc', 'ACMKc', [700, 330], [700, 400], { ln: '103', rel: 'ACMK', lab: 'ACMK', dk: 'ACMKc' });
+    W(M, [700, 400], [700, 450], '103'); M.deco += tx(712, 430, '111c');
+    Cp(M, 'd', 'Dd11', [700, 450], [420, 450], { ln: '111', at: 620, lab: 'Dd11', dk: 'Dd', lp: [0, -16, 'middle'] });
+    Cp(M, 'mot', 'ACM', [700, 450], [700, 640], { ln: '103', at: 545, lab: 'ACM', dk: 'ACM', lp: [-26, 5, 'end'] });
+    // ---- 공기 배관 ----
+    const pipe = (g, d) => `<path data-air="${g}" d="${d}" style="fill:none;stroke:${DIM};stroke-width:7;stroke-linejoin:round"/><path data-airf="${g}" d="${d}" style="fill:none;stroke:#fff;stroke-width:1.6;stroke-dasharray:4 10;opacity:0"/>`;
+    const cv = (x, y, rot, lab) => `<g transform="translate(${x} ${y}) rotate(${rot})"><rect x="-11" y="-9" width="22" height="18" style="fill:#0b0d0f;stroke:${INK};stroke-width:1.4"/><path d="M-6 -6 L5 0 L-6 6" style="fill:none;stroke:${INK};stroke-width:1.6"/></g>` + (lab ? tx(x + 16, y + 4, lab) : '');
+    const cock = (x, y) => `<g transform="translate(${x} ${y})"><path d="M-10 -8 L10 8 L10 -8 L-10 8 Z" style="fill:#2a2e33;stroke:${INK};stroke-width:1.2"/><line x1="0" y1="0" x2="0" y2="-13" style="stroke:${INK};stroke-width:1.4"/></g>`;
+    const box = (x, y, w, h, s, dev) => `<rect ${dev ? `data-dev="${dev}"` : ''} x="${x}" y="${y}" width="${w}" height="${h}" style="fill:#0b0d0f;stroke:${INK};stroke-width:1.3"/>` + tx(x + w / 2, y + h / 2 + 5, s, 'tiny', 'middle');
+    let a = '';
+    a += pipe('c', 'M718 545 H870');
+    a += pipe('mr', 'M760 690 H1570') + pipe('mr', 'M900 690 V570');
+    a += pipe('p1', 'M900 400 V335') + pipe('p1', 'M900 380 H790 V285 H765');
+    a += pipe('p2', 'M900 312 V240') + pipe('p2', 'M900 120 V85 H1010 V615');
+    [[290, 1095, 0], [350, 1185, 1], [410, 1275, 1], [470, 1365, 1], [530, 1455, 1]].forEach(([y, x]) => a += pipe('p2', `M1010 ${y} H${x} V100`));
+    a += pipe('p2', 'M1010 615 H1280');
+    a += `<rect data-tank="p1" x="870" y="400" width="60" height="170" rx="14" style="fill:${YEL};fill-opacity:0;stroke:${INK};stroke-width:1.4"/>` + tx(900, 476, '제1', 'tiny', 'middle') + tx(900, 494, '공기통', 'tiny', 'middle');
+    a += `<rect data-tank="p2" x="870" y="120" width="60" height="120" rx="14" style="fill:${YEL};fill-opacity:0;stroke:${INK};stroke-width:1.4"/>` + tx(900, 176, '제2', 'tiny', 'middle') + tx(900, 194, '공기통', 'tiny', 'middle');
+    a += cv(812, 545, 0, '') + tx(812, 572, '역지밸브', 'tiny', 'middle') + cv(900, 625, -90, '역지밸브') + cv(900, 345, -90, '역지밸브');
+    a += `<rect x="876" y="252" width="48" height="58" style="fill:#0b0d0f;stroke:${INK};stroke-width:1.4"/><path d="M886 296 L900 266 L914 296" style="fill:none;stroke:${INK};stroke-width:1.4"/>` + tx(936, 278, '감압밸브') + tx(936, 296, '(5㎏/㎠)', 'tiny dim');
+    a += `<g id="cksv"><line x1="760" y1="545" x2="760" y2="512" style="stroke:${INK};stroke-width:2"/><rect x="750" y="492" width="20" height="22" rx="4" style="fill:#0b0d0f;stroke:${INK};stroke-width:1.4"/><path d="M752 492 Q760 480 768 492" style="fill:none;stroke:${INK};stroke-width:1.4"/></g>` + tx(760, 476, '안전밸브', 'tiny', 'middle') + `<text id="ckvent" x="790" y="500" class="tiny" style="fill:${RED};opacity:0">배기 ↗</text>`;
+    a += `<rect x="1040" y="44" width="520" height="210" style="fill:rgba(255,255,255,.02);stroke:#5b636b;stroke-dasharray:4 4"/>` + tx(1050, 244, '옥상', 'tiny');
+    a += box(1062, 62, 66, 38, 'ADCg', 'p2') + box(1152, 62, 66, 38, 'MCB', 'p2') + box(1242, 62, 66, 38, 'EGS', 'p2') + box(1332, 62, 66, 38, 'Pan1', 'p2') + box(1422, 62, 66, 38, 'Pan2', 'p2');
+    a += box(1080, 165, 30, 28, '', '') + tx(1116, 184, '전자밸브', 'tiny') + box(1170, 165, 30, 28, '', '') + tx(1206, 184, '전자밸브', 'tiny');
+    a += cock(1045, 350) + cock(1045, 410) + cock(1045, 470) + cock(1045, 530) + tx(1045, 383, '차단 cock', 'tiny', 'middle');
+    a += box(1098, 398, 44, 24, 'EGSV', '') + box(1098, 458, 44, 24, 'PanV1', '') + box(1098, 518, 44, 24, 'PanV2', '');
+    a += `<g transform="translate(1210 454)"><rect x="-10" y="-14" width="20" height="14" style="fill:#0b0d0f;stroke:${YEL}"/></g>` + tx(1210, 448, 'PanPS', 'tiny', 'middle') + `<g transform="translate(1210 514)"><rect x="-10" y="-14" width="20" height="14" style="fill:#0b0d0f;stroke:${YEL}"/></g>` + tx(1210, 508, 'PanPS', 'tiny', 'middle');
+    a += cock(1300, 470) + cock(1300, 530);
+    a += box(1280, 592, 130, 46, 'L1 · L2 · L3', 'p2');
+    a += tx(1500, 682, 'MR', 'lbl b', 'end');
+    a += `<text id="ckP1" x="940" y="430" class="lbl b" style="fill:${YEL}"></text><text id="ckP2" x="940" y="150" class="lbl b" style="fill:${YEL}"></text><text id="ckMR" x="1500" y="712" class="tiny" text-anchor="end" style="fill:#ff8a8a"></text>`;
+    a += tx(1560, 740, '화면 시간은 실제보다 빠름 (실제 ACM 구동 5~6분 · 정격 10분)', 'tiny dim', 'end');
+    M.top = a;
+  },
+  meter(s) { const run = s.cur && [...s.cur].some(e => e.id === 'ACM'); return `ACM <tspan style="fill:${run ? GRN : '#8a939b'}">${run ? '구동 중' : '정지'}</tspan>   ·   ACMG <tspan style="fill:${s.acmgClosed ? GRN : '#8a939b'}">${s.acmgClosed ? '회로 연결 (6.5 이하에서 구동)' : '회로 차단 (7.5 이상)'}</tspan>`; },
+};
+
+/* =========================================================
+   기호 (교재 2장 기준)
+   ========================================================= */
+function symbol(s, e) {
+  const [cx, cy] = e.c, vert = e.ax === 'v';
+  const P = (u, v) => vert ? [cx - v, cy + u] : [cx + u, cy + v];
+  const f = n => +n.toFixed(1);
+  const L = (u1, v1, u2, v2, c, w = 2, x = '') => { const a = P(u1, v1), b = P(u2, v2); return `<line x1="${f(a[0])}" y1="${f(a[1])}" x2="${f(b[0])}" y2="${f(b[1])}" style="stroke:${c};stroke-width:${w}${x}"/>`; };
+  const Cc = (u, v, r, c, fill = '#0b0d0f', w = 1.8) => { const a = P(u, v); return `<circle cx="${f(a[0])}" cy="${f(a[1])}" r="${r}" style="fill:${fill};stroke:${c};stroke-width:${w}"/>`; };
+  const Pd = (cmds, c, w = 2, fill = 'none') => `<path d="${cmds.map(x => x[0] + x.slice(1).reduce((s, n, i, arr) => i % 2 ? s : s + ' ' + P(n, arr[i + 1]).map(f).join(' '), '')).join(' ')}" style="fill:${fill};stroke:${c};stroke-width:${w};stroke-linejoin:round"/>`;
+  const on = conducts(s, e), lit = s.lit.has(e), cur = s.cur.has(e), col = e.col;
+  const term = lit && on ? col : INK;
+  let h = '';
+  switch (e.k) {
+    case 'c': {
+      const a = e.nc === 'a', v = a ? (on ? -7.6 : -13) : (on ? 7.6 : 13);
+      h += Cc(-13, 0, 5, term) + Cc(13, 0, 5, term) + L(-19, v, 19, v, on && lit ? col : INK, 4);
+      break;
+    }
+    case 'nfb': {
+      const ok = s.st[e.id];
+      h += Cc(-13, 0, 5, term) + Cc(13, 0, 5, term);
+      h += ok ? Pd([['M', -13, -5], ['Q', 0, -26, 13, -5]], lit ? col : INK, 2.2) : Pd([['M', -13, -5], ['Q', -16, -26, 6, -30]], RED, 2.4);
+      break;
+    }
+    case 'lgs': {
+      const ok = s.st[e.id];
+      h += Cc(-13, 0, 5, term) + Cc(13, 0, 5, term) + (ok ? L(-9, -3, 15, -10, lit ? col : INK, 2.4) : L(-9, -3, 8, -26, RED, 2.4));
+      break;
+    }
+    case 'pb': {
+      const pr = s.st[e.id], pv = pr ? -6.5 : -13;
+      h += Cc(-13, 0, 5, term) + Cc(13, 0, 5, term) + L(-17, pv, 17, pv, pr && lit ? col : INK, 3.2) + L(0, pv, 0, pv - 11, INK, 2);
+      h += Pd([['M', -12, pv - 11], ['Q', 0, pv - 26, 12, pv - 11], ['Z']], pr ? GRN : INK, 1.8, pr ? 'rgba(95,211,141,.35)' : '#1b2025');
+      h += Pd([['M', -4, pv + 3], ['L', 4, pv + 6], ['L', -4, pv + 9], ['L', 4, pv + 12]], '#6b747c', 1.2);
+      break;
+    }
+    case 'mc': {
+      const g = on ? 2.6 : 7, c = on && lit ? col : INK;
+      h += L(-g, -12, -g, 12, c, 4.5, ';stroke-linecap:butt') + L(g, -12, g, 12, c, 4.5, ';stroke-linecap:butt');
+      break;
+    }
+    case 'coil': {
+      const c = cur ? GRN : (s.fault.has(e.id) ? RED : INK);
+      h += Cc(-18, 0, 4.5, term) + Cc(18, 0, 4.5, term) + Pd([['M', -15, -3], ['L', -8, -16], ['L', 0, -7], ['L', 8, -16], ['L', 15, -3]], c, 2.2);
+      if (s.fault.has(e.id)) h += L(-6, -22, 6, -2, RED, 2) + L(6, -22, -6, -2, RED, 2);
+      break;
+    }
+    case 'lamp': {
+      h += Cc(0, 0, 13, cur ? YEL : INK, cur ? 'rgba(255,207,90,.45)' : '#0b0d0f', 2) + L(-9, -9, 9, 9, cur ? YEL : INK, 1.8) + L(-9, 9, 9, -9, cur ? YEL : INK, 1.8);
+      if (cur) h += Cc(0, 0, 20, 'rgba(255,207,90,.35)', 'none', 6);
+      break;
+    }
+    case 'd': {
+      const k = e.sg, c = s.fault.has(e.id) ? RED : (lit ? col : INK);
+      h += Pd([['M', -7 * k, -8], ['L', -7 * k, 8], ['L', 7 * k, 0], ['Z']], c, 1.6, c) + L(7 * k, -8, 7 * k, 8, c, 2.4);
+      break;
+    }
+    case 'mot': {
+      const run = cur;
+      h += Cc(0, 0, 17, run ? GRN : INK, '#0b0d0f', 2.2) + `<text x="${cx}" y="${cy + 6}" class="lbl b" text-anchor="middle" style="fill:${run ? GRN : INK}">M</text>`;
+      h += `<line id="ckmot${e.i}" x1="${cx}" y1="${cy}" x2="${cx}" y2="${cy - 14}" style="stroke:${run ? GRN : 'transparent'};stroke-width:2"/>`;
+      break;
+    }
+    case 'res': {
+      const a = P(-13, -6), b = P(13, 6);
+      h += `<rect x="${f(Math.min(a[0], b[0]))}" y="${f(Math.min(a[1], b[1]))}" width="${f(Math.abs(b[0] - a[0]))}" height="${f(Math.abs(b[1] - a[1]))}" style="fill:#0b0d0f;stroke:${lit ? col : INK};stroke-width:1.6"/>`;
+      break;
+    }
+    case 'bk': {
+      const pr = s.st[e.id], g = pr ? 1.8 : 5.5, c = pr && lit && on ? col : INK;
+      h += Cc(-22, 0, 5, term) + Cc(22, 0, 5, term) + L(-17, 0, -g, 0, c, 2) + L(17, 0, g, 0, c, 2) + L(-g, -9, -g, 9, c, 3) + L(g, -9, g, 9, c, 3);
+      if (s.fault.has(e.id)) h += `<text x="${cx}" y="${cy + 30}" class="tiny" text-anchor="middle" style="fill:${RED}">접점 불량</text>`;
+      h += `<text x="${cx}" y="${cy + (s.fault.has(e.id) ? 46 : 30)}" class="tiny" text-anchor="middle" style="fill:${pr ? GRN : '#8a939b'}">제동 핸들 ${pr ? '투입' : '취거'}</text>`;
+      break;
+    }
+    case 'bat': {
+      const c = s.batV > 0 ? YEL : RED, a = P(-34, -16), b = P(34, 16);
+      h += `<rect x="${f(Math.min(a[0], b[0]))}" y="${f(Math.min(a[1], b[1]))}" width="${f(Math.abs(b[0] - a[0]))}" height="${f(Math.abs(b[1] - a[1]))}" style="fill:#0b0d0f;stroke:#8a939b;stroke-width:1.2;stroke-dasharray:3 3"/>`;
+      h += L(-34, 0, -24, 0, INK, 2) + L(-24, -12, -24, 12, c, 2.6) + L(-17, -6, -17, 6, c, 4) + L(-17, 0, 10, 0, INK, 2, ';stroke-dasharray:4 4') + L(10, -12, 10, 12, c, 2.6) + L(17, -6, 17, 6, c, 4) + L(17, 0, 34, 0, INK, 2);
+      break;
+    }
+    case 'acmg': {
+      const c = on && lit ? col : INK, v = on ? -7.6 : -13;
+      h += Cc(-13, 0, 5, term) + Cc(13, 0, 5, term) + L(-19, v, 19, v, c, 4);
+      const pa = P(-12, -30), pb = P(12, -64);
+      h += `<rect x="${f(Math.min(pa[0], pb[0]))}" y="${f(Math.min(pa[1], pb[1]))}" width="${f(Math.abs(pb[0] - pa[0]))}" height="${f(Math.abs(pb[1] - pa[1]))}" style="fill:#0b0d0f;stroke:${INK};stroke-width:1.3"/>` + L(0, -13, 0, -30, '#6b747c', 1.4, ';stroke-dasharray:3 3');
+      const pp = (Math.min(9, s.P1) / 9) * 26; h += L(-10, -34 - pp, 10, -34 - pp, YEL, 3);
+      if (s.fault.has('ACMG')) h += `<text x="${cx - 60}" y="${cy + 30}" class="tiny" text-anchor="middle" style="fill:${RED}">고장 (계속 연결)</text>`;
+      break;
+    }
+    case 'jp': h += Cc(-13, 0, 4.5, INK) + Cc(13, 0, 4.5, INK); break;
+  }
+  if (s.fault.has(e.id) && /^(d|c)$/.test(e.k)) h += `<text x="${cx + (vert ? 0 : 0)}" y="${cy - 22}" class="tiny" text-anchor="middle" style="fill:${RED}">고장</text>`;
+  return h;
+}
+function hitBox(e) {
+  const [cx, cy] = e.c, vert = e.ax === 'v', H = HALF[e.k] + 6, Wd = e.k === 'bk' ? 26 : 24;
+  const r = vert ? [cx - Wd, cy - H, Wd * 2, H * 2] : [cx - H, cy - Wd - 4, H * 2, Wd * 2];
+  return `<rect class="ckhit" data-ckc="${e.id}" x="${r[0]}" y="${r[1]}" width="${r[2]}" height="${r[3]}" rx="6"/>`;
+}
+
+/* =========================================================
+   전기 흐름 계산
+   ========================================================= */
+function conducts(s, e) {
+  if (e.k === 'acmg') return s.acmgClosed;
+  if (s.fault.has(e.id)) return false;
+  switch (e.k) {
+    case 'w': case 'jp': case 'res': case 'coil': case 'lamp': case 'mot': case 'd': return true;
+    case 'nfb': case 'lgs': case 'bk': case 'pb': return !!s.st[e.id];
+    case 'c': { const r = s.R[e.rel].on; return e.nc === 'a' ? r : !r; }
+    case 'mc': return s.R[e.rel].on;
+    default: return false;
+  }
+}
+// 실제처럼 마디 전압을 풀어서 계산 (코일 · 표시등 · 전동기 = 부하, 선 · 닫힌 접점 = 도체, 다이오드 = 한 방향)
+const GW = 1000, GL = 1;
+function gOf(s, e, dOn) {
+  if (e.k === 'bat' || !conducts(s, e)) return 0;
+  if (e.k === 'd') return dOn[e.i] ? GW : 0;
+  return /^(coil|lamp|mot|res)$/.test(e.k) ? GL : GW;
+}
+function solve(s) {
+  const M = s.M, fixed = {};
+  M.gnd.forEach(n => fixed[n] = 0);
+  const src = [];
+  if (s.batV > 0) {
+    const adj = {}; M.E.forEach(e => { if (e.k !== 'bat' && e.k !== 'd' && conducts(s, e)) { (adj[e.a] = adj[e.a] || []).push(e.b); (adj[e.b] = adj[e.b] || []).push(e.a); } });
+    M.E.forEach(e => {
+      if (e.k !== 'bat') return;
+      const seen = new Set([e.b]), q = [e.b]; let g = M.gnd.has(e.b);
+      while (q.length && !g) { const u = q.pop(); (adj[u] || []).forEach(v => { if (v !== e.a && !seen.has(v)) { seen.add(v); q.push(v); if (M.gnd.has(v)) g = true; } }); }
+      if (g) src.push(e.a);
+    });
+    if (s.supply) M.src.forEach(n => src.push(n));
+  }
+  src.forEach(n => fixed[n] = s.batV);
+  const keys = Object.keys(M.N).filter(k => !(k in fixed)), idx = {}; keys.forEach((k, i) => idx[k] = i);
+  const n = keys.length, dOn = {}; M.E.forEach(e => { if (e.k === 'd') dOn[e.i] = false; });
+  let Vn = {};
+  for (let it = 0; it < 12; it++) {
+    const A = Array.from({ length: n }, () => new Float64Array(n)), B = new Float64Array(n);
+    for (let i = 0; i < n; i++) A[i][i] = 1e-6;
+    M.E.forEach(e => {
+      const g = gOf(s, e, dOn); if (!g) return;
+      const u = idx[e.a], v = idx[e.b], fu = fixed[e.a], fv = fixed[e.b];
+      if (u != null) { A[u][u] += g; if (v != null) A[u][v] -= g; else B[u] += g * fv; }
+      if (v != null) { A[v][v] += g; if (u != null) A[v][u] -= g; else B[v] += g * fu; }
+    });
+    for (let c = 0; c < n; c++) {
+      let pr = c; for (let r = c + 1; r < n; r++) if (Math.abs(A[r][c]) > Math.abs(A[pr][c])) pr = r;
+      if (pr !== c) { const t = A[c]; A[c] = A[pr]; A[pr] = t; const tb = B[c]; B[c] = B[pr]; B[pr] = tb; }
+      const d = A[c][c]; if (Math.abs(d) < 1e-14) continue;
+      for (let r = c + 1; r < n; r++) { const f = A[r][c] / d; if (!f) continue; const Ar = A[r], Ac = A[c]; for (let k = c; k < n; k++) Ar[k] -= f * Ac[k]; B[r] -= f * B[c]; }
+    }
+    const X = new Float64Array(n);
+    for (let r = n - 1; r >= 0; r--) { let t = B[r]; for (let k = r + 1; k < n; k++) t -= A[r][k] * X[k]; X[r] = Math.abs(A[r][r]) < 1e-14 ? 0 : t / A[r][r]; }
+    Vn = Object.assign({}, fixed); keys.forEach((k, i) => Vn[k] = X[i]);
+    let ch = false;
+    M.E.forEach(e => { if (e.k !== 'd' || !conducts(s, e)) return; const fw = Vn[e.a] - Vn[e.b]; if (dOn[e.i] && fw < -0.01) { dOn[e.i] = false; ch = true; } else if (!dOn[e.i] && fw > 0.01) { dOn[e.i] = true; ch = true; } });
+    if (!ch) break;
+  }
+  const Vs = Math.max(1, s.batV), lit = new Map(), cur = new Set(), I = {};
+  // 도착 순서: 전원에서 (켜진 선만 따라) 거리
+  const on = [];
+  M.E.forEach(e => {
+    const g = gOf(s, e, dOn); if (!g) return;
+    const i = g * (Vn[e.a] - Vn[e.b]); I[e.i] = i;
+    const vmax = Math.max(Vn[e.a] || 0, Vn[e.b] || 0);
+    const load = g === GL;
+    if (Math.abs(i) > (load ? 2 : 0.3) || vmax > 0.05 * Vs) { on.push(e); if (Math.abs(i) > (load ? 2 : 0.3)) cur.add(e); }
+  });
+  const adj = {}; on.forEach(e => { (adj[e.a] = adj[e.a] || []).push([e.b, e]); if (e.k !== 'd') (adj[e.b] = adj[e.b] || []).push([e.a, e]); });
+  const dist = {}, pq = []; src.forEach(k => { dist[k] = 0; pq.push(k); });
+  while (pq.length) {
+    let bi = 0; for (let i = 1; i < pq.length; i++) if (dist[pq[i]] < dist[pq[bi]]) bi = i;
+    const u = pq.splice(bi, 1)[0];
+    (adj[u] || []).forEach(([v, e]) => { const d = dist[u] + e.len; if (dist[v] == null || d < dist[v] - 1e-6) { dist[v] = d; pq.push(v); } });
+  }
+  on.forEach(e => {
+    const da = dist[e.a], db = dist[e.b];
+    let from = da == null ? (db == null ? (I[e.i] >= 0 ? e.a : e.b) : e.b) : (db == null || da <= db ? e.a : e.b);
+    lit.set(e, { from, sd: dist[from] != null ? dist[from] : 0, i: I[e.i] });
+  });
+  return { lit, cur, dist, V: Vn };
+}
+
+/* =========================================================
+   시뮬레이션
+   ========================================================= */
+let SIM = null, lastCmd = null;
+function initSim(fk, sk, root) {
+  const F = FIGS[fk], M = Mk(); F.build(M); prep(M);
+  const sc = F.sc[sk] || F.sc[F.def];
+  const s = { fk, sk, key: fk + ':' + sk, F, M, sc, T: 0, st: {}, R: {}, fault: new Set(sc.fault || []), ev: [], vis: {}, lit: new Map(), cur: new Set(),
+    batV: sc.batV != null ? sc.batV : (F.batV || 84), supply: !sc.noSupply, P1: sc.P1 || 0, P2: sc.P2 || 0, MR: sc.MR || 0, acmgClosed: true, log: [] };
+  if (sc.noSupply) s.batV = 0;
+  Object.entries(F.relays).forEach(([k, r]) => s.R[k] = { on: !!(sc.rel && sc.rel[k]), ext: !!r.ext, nm: r.nm, hide: r.hide, pend: null });
+  M.E.forEach(e => { if (e.k === 'nfb' || e.k === 'lgs') s.st[e.id] = !(sc.off || []).includes(e.id); if (e.k === 'bk' || e.k === 'pb') s.st[e.id] = false; });
+  if (F.air) s.acmgClosed = s.fault.has('ACMG') || s.P1 < 7.5;
+  // 처음 상태는 바로 맞춰 둠 (애니메이션 없이)
+  for (let n = 0; n < 12; n++) {
+    const r = solve(s); s.lit = r.lit; s.cur = r.cur;
+    let ch = false;
+    Object.entries(s.R).forEach(([k, R]) => { if (R.ext) return; const want = M.E.some(e => e.k === 'coil' && e.rel === k && r.cur.has(e)); if (want !== R.on) { R.on = want; ch = true; } });
+    if (!ch) break;
+  }
+  s.lit.forEach((v, e) => s.vis[e.i] = { st: 'on', rev: v.from === e.b });
+  SIM = s; attach(s, root);
+}
+function attach(s, root) {
+  s.root = root; if (!root) return;
+  const M = s.M;
+  s.segEls = M.E.map(e => [...root.querySelectorAll(`[data-l="${e.i}"]`)]);
+  s.curEls = M.E.map(e => [...root.querySelectorAll(`[data-q="${e.i}"]`)]);
+  s.symEl = root.querySelector('#cksym'); s.chipEl = root.querySelector('#ckchips'); s.meterEl = root.querySelector('#ckmeter');
+  s.air = { g: [...root.querySelectorAll('[data-air]')], f: [...root.querySelectorAll('[data-airf]')], t: [...root.querySelectorAll('[data-tank]')], d: [...root.querySelectorAll('[data-dev]')] };
+  M.E.forEach(e => paintEdge(s, e, true));
+  syncSyms(s);
+}
+function logEv(s, t) { s.log.unshift(t); s.log.length = Math.min(s.log.length, 4); }
+function update(s) {
+  const r = solve(s), now = s.T, M = s.M;
+  const newOn = [], newOff = [];
+  r.lit.forEach((v, e) => { if (!s.lit.has(e)) newOn.push([e, v]); });
+  s.lit.forEach((v, e) => { if (!r.lit.has(e)) newOff.push([e, v]); });
+  const d0 = Math.min(...newOn.map(x => x[1].sd)), d1 = Math.min(...newOff.map(x => x[1].sd));
+  newOn.forEach(([e, v]) => { s.vis[e.i] = { st: 'draw', t0: now + (v.sd - d0) / SPEED, dur: Math.max(0.12, e.len / SPEED), rev: v.from === e.b }; });
+  newOff.forEach(([e, v]) => { const o = s.vis[e.i]; s.vis[e.i] = { st: 'dead', t0: now + (v.sd - d1) / SPEED, rev: o ? o.rev : false }; });
+  s.lit = r.lit; s.cur = r.cur;
+  Object.entries(s.R).forEach(([k, R]) => {
+    if (R.ext) return;
+    const coils = M.E.filter(e => e.k === 'coil' && e.rel === k);
+    const want = coils.some(e => r.cur.has(e));
+    if (want === R.on) { R.pend = null; return; }
+    if (R.pend && R.pend.want === want) return;
+    const at = want ? Math.max(...coils.map(e => { const vi = s.vis[e.i]; return vi && vi.st === 'draw' ? vi.t0 + vi.dur : now; })) + HOLD
+      : Math.max(...coils.map(e => { const vi = s.vis[e.i]; return vi && vi.st === 'dead' ? vi.t0 : now; })) + HOLD;
+    const ev = { at, want, k }; R.pend = ev; s.ev.push(ev);
+  });
+  syncSyms(s);
+}
+function tickEvents(s) {
+  let ran = true;
+  while (ran) {
+    ran = false;
+    const due = s.ev.filter(ev => ev.at <= s.T).sort((a, b) => a.at - b.at)[0];
+    if (!due) break;
+    s.ev.splice(s.ev.indexOf(due), 1); ran = true;
+    if (due.fn) { due.fn(); continue; }
+    const R = s.R[due.k]; if (R.pend !== due) continue;
+    R.pend = null; R.on = due.want; logEv(s, `${R.nm} ${due.want ? '여자' : '무여자'}`); update(s);
+  }
+}
+function paintEdge(s, e, now) {
+  const els = s.segEls[e.i]; if (!els || !els.length) return;
+  const v = s.vis[e.i], lit = s.lit.has(e);
+  if (!v || (!lit && v.st !== 'dead')) { els.forEach(p => { p.style.strokeDashoffset = '1'; p.style.opacity = '0'; }); return; }
+  if (v.st === 'on') { els.forEach(p => { p.style.stroke = e.col; p.style.opacity = '1'; p.style.strokeDashoffset = '0'; }); }
+}
+function frame(s) {
+  const M = s.M, T = s.T;
+  M.E.forEach(e => {
+    const v = s.vis[e.i], els = s.segEls[e.i]; if (!v || !els || !els.length) return;
+    if (v.st === 'draw') {
+      const p = Math.max(0, Math.min(1, (T - v.t0) / v.dur));
+      const tot = e.segs.reduce((a, q) => a + q.len, 0) || 1; let acc = 0;
+      const order = v.rev ? [...e.segs.keys()].reverse() : [...e.segs.keys()];
+      order.forEach(si => { const q = e.segs[si], pi = Math.max(0, Math.min(1, (p * tot - acc) / q.len)); acc += q.len; const el = els[si]; el.style.stroke = e.col; el.style.opacity = '1'; el.style.strokeDashoffset = String(v.rev ? pi - 1 : 1 - pi); });
+      if (p >= 1) v.st = 'on';
+    } else if (v.st === 'dead') {
+      const k = T - v.t0;
+      els.forEach(el => { el.style.strokeDashoffset = '0'; if (k < 0) { el.style.opacity = '1'; } else if (k < 1) { el.style.stroke = RED; el.style.opacity = '1'; } else if (k < 1.8) { el.style.stroke = RED; el.style.opacity = String(1 - (k - 1) / 0.8); } else { el.style.opacity = '0'; } });
+      if (k >= 1.8) v.st = 'off';
+    }
+    const ce = s.curEls[e.i];
+    if (ce && ce.length) {
+      const show = s.cur.has(e) && v.st === 'on';
+      const dir = ((s.lit.get(e) || {}).i || 0) < 0 ? 1 : -1;
+      ce.forEach(el => { el.style.opacity = show ? '.75' : '0'; if (show) el.style.strokeDashoffset = String(dir * T * 46); });
+    }
+  });
+  // 모터 회전
+  M.E.forEach(e => { if (e.k === 'mot' && s.cur.has(e)) { const l = s.root && s.root.querySelector('#ckmot' + e.i); if (l) l.setAttribute('transform', `rotate(${(T * 540) % 360} ${e.c[0]} ${e.c[1]})`); } });
+}
+
+/* ---------- 공기 ---------- */
+function airTick(s, dt) {
+  if (!dt) { airPaint(s, 0); return; }
+  const run = [...s.cur].some(e => e.id === 'ACM');
+  const p0 = s.P1, q0 = s.P2;
+  if (run) s.P1 = Math.min(8.5, s.P1 + 0.5 * dt);
+  s.vent = run && s.P1 >= 8.5;
+  if (s.MR > s.P1) s.P1 = Math.min(s.MR, s.P1 + 1.4 * dt);
+  if (s.P1 > s.P2 && s.P2 < 5) s.P2 = Math.min(Math.min(s.P1, 5), s.P2 + 0.9 * dt);
+  if (!s.fault.has('ACMG')) {
+    if (s.acmgClosed && s.P1 >= 7.5) { s.acmgClosed = false; logEv(s, 'ACMG 회로 차단 (7.5 이상)'); update(s); }
+    else if (!s.acmgClosed && s.P1 <= 6.5) { s.acmgClosed = true; logEv(s, 'ACMG 회로 연결 (6.5 이하)'); update(s); }
+  }
+  s.rise = { c: run, p1: s.P1 > p0 + 1e-6, p2: s.P2 > q0 + 1e-6, mr: false };
+  airPaint(s);
+}
+function airPaint(s) {
+  if (!s.air) return;
+  const run = [...s.cur].some(e => e.id === 'ACM');
+  const P = { c: run ? s.P1 : 0, p1: s.P1, p2: s.P2, mr: s.MR };
+  s.air.g.forEach(el => { const g = el.dataset.air, k = Math.min(1, P[g] / 9); el.style.stroke = k > 0.01 ? (g === 'mr' ? `rgba(255,90,90,${0.25 + 0.75 * k})` : `rgba(255,207,90,${0.2 + 0.8 * k})`) : DIM; });
+  const rise = s.rise || {};
+  s.air.f.forEach(el => { const g = el.dataset.airf; el.style.opacity = rise[g] ? '.85' : '0'; el.style.strokeDashoffset = String(-s.T * 50); });
+  s.air.t.forEach(el => { el.style.fillOpacity = String(Math.min(1, P[el.dataset.tank] / 9) * 0.75); });
+  s.air.d.forEach(el => { const ok = s.P2 >= 4.5; el.style.fill = ok ? 'rgba(255,207,90,.22)' : '#0b0d0f'; el.style.stroke = ok ? YEL : INK; });
+  const t = (id, v) => { const el = s.root.querySelector('#' + id); if (el) el.textContent = v; };
+  t('ckP1', s.P1.toFixed(1) + ' ㎏/㎠'); t('ckP2', s.P2.toFixed(1) + ' ㎏/㎠'); t('ckMR', 'MR ' + s.MR.toFixed(1) + ' ㎏/㎠' + (s.R.MCBR2 && s.R.MCBR2.on ? ' (CM 가동)' : ''));
+  const vt = s.root.querySelector('#ckvent'); if (vt) vt.style.opacity = s.vent ? String(0.4 + 0.6 * Math.abs(Math.sin(s.T * 5))) : '0';
+}
+
+/* ---------- 기호 · 상태 줄 다시 그리기 ---------- */
+function syncSyms(s) {
+  if (!s.root) return;
+  if (s.symEl) s.symEl.innerHTML = s.M.E.map(e => e.k === 'w' ? '' : `<g data-y="${e.i}">${symbol(s, e)}</g>`).join('');
+  if (s.chipEl) {
+    let x = 20, h = '';
+    Object.values(s.R).filter(R => !R.hide).forEach(R => { const w = R.nm.length * 11 + 70; h += `<g transform="translate(${x} 0)"><rect width="${w}" height="26" rx="13" style="fill:${R.on ? 'rgba(95,211,141,.14)' : 'rgba(255,255,255,.03)'};stroke:${R.on ? GRN : '#3a3f45'}"/><text x="14" y="18" class="tiny" style="fill:${R.on ? GRN : '#8a939b'}">${R.nm} · ${R.on ? '여자' : '무여자'}</text></g>`; x += w + 10; });
+    if (s.log.length) h += `<text x="${Math.max(x + 10, 760)}" y="18" class="tiny" style="fill:#ffcf5a">▶ ${s.log.slice(0, 3).join('  ◂ ')}</text>`;
+    s.chipEl.innerHTML = h;
+  }
+  if (s.meterEl && s.F.meter) s.meterEl.innerHTML = s.F.meter(s);
+}
+
+/* ---------- 그리기 ---------- */
+function render(fk, sk) {
+  const F = FIGS[fk], M = Mk(); F.build(M); prep(M);
+  const sc = F.sc[sk] || F.sc[F.def];
+  let h = `<g id="ckroot" data-key="${fk}:${sk}">`;
+  h += `<text x="20" y="22" class="tiny dim">${F.title} — 교재 그림을 2장 기호로 다시 그림 · 점선 테두리 기기는 눌러서 조작</text>`;
+  h += `<text x="1580" y="22" class="tiny yel" text-anchor="end">상황: ${sc.n}</text>`;
+  h += M.deco;
+  h += '<g>' + M.E.map(e => e.segs.map(q => `<path d="${q.d}" style="fill:none;stroke:${DIM};stroke-width:2"/>`).join('')).join('') + '</g>';
+  h += '<g>' + M.E.map(e => e.segs.map(q => `<path data-l="${e.i}" d="${q.d}" pathLength="1" style="fill:none;stroke:${e.col};stroke-width:3;stroke-dasharray:1 2;stroke-dashoffset:1;opacity:0;stroke-linejoin:round"/>`).join('')).join('') + '</g>';
+  h += '<g>' + M.E.map(e => e.segs.map(q => `<path data-q="${e.i}" d="${q.d}" style="fill:none;stroke:#fff;stroke-width:1.5;stroke-dasharray:3 11;opacity:0;pointer-events:none"/>`).join('')).join('') + '</g>';
+  h += M.dots.map(p => `<circle cx="${p[0]}" cy="${p[1]}" r="3.6" style="fill:${INK}"/>`).join('');
+  [...M.gnd].forEach(k => { const [x, y] = M.N[k]; h += `<path d="M${x - 11} ${y} H${x + 11} M${x - 7} ${y + 5} H${x + 7} M${x - 3} ${y + 10} H${x + 3}" style="stroke:${INK};stroke-width:1.8"/>`; });
+  h += M.top;
+  h += '<g id="cksym"></g>';
+  M.E.forEach(e => {
+    if (e.lab) {
+      const [cx, cy] = e.c, vert = e.ax === 'v';
+      const lp = e.lp || (vert ? [26, 5, 'start'] : [0, e.k === 'bk' ? -30 : -24, 'middle']);
+      const x = cx + lp[0], y = cy + lp[1], w = e.lab.length * 8 + 10, x0 = lp[2] === 'start' ? x - 4 : lp[2] === 'end' ? x - w + 4 : x - w / 2;
+      h += `<text x="${x}" y="${y}" class="tiny" text-anchor="${lp[2]}" style="fill:${e.click ? YEL : '#d8dde2'};paint-order:stroke;stroke:#0b0d0f;stroke-width:4px;stroke-linejoin:round">${e.lab}</text>`;
+      h += `<rect class="cklb" data-ckl="${e.i}" x="${x0}" y="${y - 14}" width="${w}" height="20" rx="3"/>`;
+    }
+    if (e.click) h += hitBox(e);
+  });
+  h += `<text id="ckmeter" x="20" y="700" class="tiny"></text>`;
+  h += `<g id="ckchips" transform="translate(0 714)"></g>`;
+  return h + '</g>';
+}
+
+/* ---------- 조작 ---------- */
+function act(s, id, how) {
+  const e = s.M.E.find(x => x.id === id); if (!e) return;
+  if (e.k === 'pb') {
+    if (how === 'down') { s.st[id] = true; s.pbDown = id; s.pbT = s.T; logEv(s, `${e.lab} 누름`); update(s); }
+    return;
+  }
+  if (how !== 'down') return;
+  if (e.click === 'PanR') { s.R.PanR.on = !s.R.PanR.on; logEv(s, s.R.PanR.on ? 'Pan 상승 → PanR 여자' : 'Pan 하강 → PanR 무여자'); update(s); return; }
+  if (e.click === 'MCBR2') { setMcb(s, !s.R.MCBR2.on); return; }
+  if (e.k === 'bk') { s.st[id] = !s.st[id]; logEv(s, `제동 핸들 ${s.st[id] ? '투입' : '취거'} (${e.lab})`); update(s); return; }
+  if (e.k === 'nfb' || e.k === 'lgs') { s.st[id] = !s.st[id]; logEv(s, `${e.lab} ${s.st[id] ? '투입(ON)' : '차단(OFF)'}`); update(s); }
+}
+function release(s, id, minHold = 1.6) {
+  const e = s.M.E.find(x => x.id === id); if (!e) return;
+  const at = Math.max(s.T, (s.pbT || 0) + minHold);
+  const t0 = s.T, go = () => {
+    // 손을 떼기 전에, 막 여자되려는 계전기가 있으면 붙을 때까지 누르고 있음 (최대 8초)
+    if (s.T - t0 < 8 && Object.values(s.R).some(R => !R.ext && R.pend && R.pend.want)) { s.ev.push({ at: s.T + 0.2, fn: go }); return; }
+    s.st[id] = false; logEv(s, `${e.lab} 뗌`); update(s);
+  };
+  s.ev.push({ at, fn: go });
+  s.pbDown = null;
+}
+function setMcb(s, on) {
+  s.R.MCBR2.on = on; logEv(s, on ? 'MCB 투입 → MCBR2 여자' : 'MCB 차단 → MCBR2 무여자'); update(s);
+  if (on) s.ev.push({ at: s.T + 1.5, fn: () => { if (s.R.MCBR2.on) { s.MR = 9; logEv(s, '주공기압축기(CM) → MR 9㎏/㎠'); syncSyms(s); } } });
+}
+function runCmd(s, c) {
+  const [a, id, v] = c.split(':');
+  if (a === 'bk') { const on = v === '1'; if (!!s.st[id] !== on) act(s, id, 'down'); }
+  else if (a === 'pan') { const on = v === '1'; if (s.R.PanR.on !== on) { s.R.PanR.on = on; logEv(s, on ? 'Pan 상승 → PanR 여자' : 'Pan 하강'); update(s); } }
+  else if (a === 'pb') { act(s, id, 'down'); s.pbT = s.T; release(s, id, +v || 2.4); }
+  else if (a === 'mcb') setMcb(s, v === '1');
+}
+
+/* ---------- 프레임 루프 ---------- */
+let lastTs = 0;
+function loop(ts) {
+  requestAnimationFrame(loop);
+  const dtR = Math.min(0.05, Math.max(0, (ts - lastTs) / 1000)); lastTs = ts;
+  const S = window.__S, root = document.getElementById('ckroot');
+  if (!root || !S) return;
+  const key = root.dataset.key;
+  if (!SIM || SIM.key !== key) { const [fk, sk] = key.split(':'); initSim(fk, sk, root); }
+  else if (SIM.root !== root) attach(SIM, root);
+  const s = SIM;
+  if (S.ckc && S.ckc !== lastCmd) {
+    const [k, c] = S.ckc.split('|');
+    if (k === s.key) { lastCmd = S.ckc; if (c === 'reset') initSim(s.fk, s.sk, root); else runCmd(SIM, c); }
+    else if (!k.startsWith(s.fk + ':')) lastCmd = S.ckc;
+  }
+  const sp = +(S.ckspd || '1'); const dt = dtR * (isNaN(sp) ? 1 : sp);
+  SIM.T += dt; tickEvents(SIM); if (SIM.F.air) airTick(SIM, dt); frame(SIM);
+  if (dt && Math.floor(SIM.T * 4) !== Math.floor((SIM.T - dt) * 4) && SIM.meterEl && SIM.F.meter) SIM.meterEl.innerHTML = SIM.F.meter(SIM);
+}
+requestAnimationFrame(loop);
+
+/* ---------- 누르기 · 설명창 ---------- */
+document.addEventListener('pointerdown', e => {
+  const h = e.target.closest && e.target.closest('[data-ckc]'); if (!h || !SIM) return;
+  e.stopPropagation(); e.preventDefault(); act(SIM, h.dataset.ckc, 'down');
+}, true);
+document.addEventListener('pointerup', () => { if (SIM && SIM.pbDown) release(SIM, SIM.pbDown); }, true);
+document.addEventListener('click', e => {
+  const h = e.target.closest && e.target.closest('[data-ckc]');
+  if (h) { e.stopPropagation(); e.preventDefault(); return; }
+  const l = e.target.closest && e.target.closest('.cklb');
+  if (l && SIM) { e.stopPropagation(); e.preventDefault(); showPop(SIM, +l.dataset.ckl, e.clientX, e.clientY); }
+}, true);
+
+const DESC = {
+  BatKN1: ['축전지 접촉기 회로차단기 1', 'NFB BatK', '102선 → BatKN1 → 102a선 → 제동 제어기 접점(S2) → 104선. 제동 핸들을 투입한 TC차에서 104선에 축전지 전압을 보냅니다.'],
+  BatKN2: ['축전지 접촉기 회로차단기 2', 'NFB BatK', '104선 → Dd → BatKN2 → BatK 코일 → LGS. 전 · 후부 TC차와 T1차에 있습니다.'],
+  BatN1: ['축전지 회로차단기 1', 'NFB Battery', 'Bat → 101선 → BatN1 → 102선. 102선에는 항상 축전지 전압이 가압되어 있습니다.'],
+  BatN2: ['축전지 회로차단기 2', 'NFB Battery', 'Bat → 101선 → BatK 접점 → 101a선 → BatN2 → 103선.'],
+  BatK: ['축전지 접촉기 코일', 'Battery Contactor', '코일이 여자되면 BatK 접점이 닫혀 축전지 전압(DC 84V 또는 92.5V)이 103선에 가압됩니다. 전 · 후부 TC차와 T1차에 있습니다.'],
+  BatKc: ['축전지 접촉기 접점', 'Battery Contactor', '전자 접촉기 주 접점(표 2-4). BatK 코일이 여자되면 닫혀 Bat → 101a선 → BatN2 → 103선을 연결합니다.'],
+  S2: ['제동 제어기 접점 S2', 'Brake Switch', '제동 핸들 위치 완해 · 1~7단 · 비상제동에서 닫힘 → 103선 가압 회로 연결 (그림 2-21). 눌러서 제동 핸들을 투입 · 취거합니다.'],
+  S9: ['제동 제어기 접점 S9', 'Brake Switch', '제동 핸들 위치 완해 · 1~7단 · 비상제동에서 닫힘 → 운전실 선택 회로 연결 (그림 2-21). 눌러서 제동 핸들을 투입 · 취거합니다.'],
+  PanR: ['팬터그래프 제어 계전기 연동', 'Pantograph Relay', "M'차 PanR(a). Pan이 상승하면 닫혀 Bat → BatK 접점 → 101a → PanR(a) → 101b → Dd → BatKN2 → BatK로 BatK를 계속 여자시킵니다. 그래서 제동 핸들을 취거해도 103선 가압이 유지됩니다. 눌러서 Pan 상승 · 하강."],
+  Dd: ['다이오드', 'Diode', '전류를 한 방향으로만 흐르게 합니다 (표 2-6).'],
+  LGS: ['저압 접지 스위치 및 접지', 'LGS', '저압 회로에서 사용 후 남은 전류의 통로 (표 2-6). 눌러서 투입 · 차단.'],
+  Bat: ['축전지', 'Battery', 'DC 84V 또는 92.5V. 전 · 후부 TC차와 T1차에 있습니다.'],
+  HCRN: ['전부차 제어계전기 회로차단기', 'Head Control Relay NFB', '그림 2-24: 103선 → HCRN → S9 → TCR1(b) → HCR1~4. 그림 2-29: 103선 → HCRN → ACMCS → 111선.'],
+  HCR: ['전부차 제어계전기 코일', 'Head Control Relay', '제동 핸들을 투입한 운전실 쪽에서 HCR1~4가 여자되어 전부 운전실이 됩니다. 4개가 직렬이라 1개만 단선돼도 모두 무여자 (한 운전실에서 모든 제어를 동시에 하도록).'],
+  HCRc: ['전부차 제어계전기 연동', 'Head Control Relay', 'HCR1(a): 여자되면 닫혀 Dd1 → 106선으로 후부 TCR을 여자. HCR1(b): 무여자일 때 닫혀 있다가 여자되면 열림 (전부 TC의 TCR 회로 차단).'],
+  TCR: ['후부차 제어계전기 코일', 'Tail Control Relay', '106선 → 후부 TC차 HCR1(b) → TCR1 · 2 → LGS. 후부 TC차가 후부 운전실이 됩니다.'],
+  TCRc: ['후부차 제어계전기 연동 TCR1(b)', 'Tail Control Relay', '무여자일 때 닫혀 있음. 후부 운전실에서 TCR이 여자되면 열려, 후부 운전실에서 제동 핸들을 투입해도 운전실 선택이 되지 않습니다.'],
+  ACMCS: ['보조공기압축기 스위치 (푸시버튼)', 'ACM Control Switch', '누르는 동안만 회로를 연결 (표 2-2). 전부 TC: 103 → HCRN → ACMCS → 111선. M\u2032차: 103 → ACMN → ACMCS → 111선. 눌러 보세요.'],
+  ACMKN: ['보조공기압축기 접촉기 회로차단기', 'ACMK NFB', '111선 → ACMKN → 111a선 → Dd12 → MCBR2(b) → ACMK 코일.'],
+  ACMN: ['보조공기압축기 회로차단기', 'ACM NFB', '103선 → ACMN → 111b선 → ACMG → ACMK 접점 → ACM (구동) / → Dd10 → 111d → ACMK(a) (자기유지).'],
+  ACMK: ['보조공기압축기 접촉기 코일', 'ACM Contactor', '여자되면 ACMK 접점으로 ACM을 구동하고, ACMK(a)로 MCB 투입 전까지 자기유지합니다.'],
+  ACMKc: ['보조공기압축기 접촉기 접점', 'ACM Contactor', '주 접점: 111b → ACMG → ACMK → 111c → ACM. 보조(a): 111d → ACMK(a) → 111e (자기유지).'],
+  ACMG: ['보조공기압축기 조압기', 'ACM Governor', '제1공기통 압력 6.5㎏/㎠ 이하에서 회로 연결(ACM 구동), 7.5㎏/㎠ 이상에서 차단(정지). 고장 나면 7.5 이상에서도 ACM을 멈추지 못해 안전밸브가 공기를 대기로 배출합니다.'],
+  ACMLp: ['보조공기압축기 구동지시등', 'ACM Lamp', 'ACM이 구동되는 동안 점등. 전체 M\u2032차 ACM 압력이 7.5㎏/㎠ 이상이 되면 소등 → 운전실에서는 소등으로 압력 확보를 판단 (10분 넘게 안 꺼지면 그대로 기동 취급).'],
+  MCBR2: ['주차단기 제2계전기 연동 MCBR2(b)', 'MCB Relay 2', 'MCB가 투입되면 MCBR2가 여자되어 (b)가 열림 → ACMK 무여자, 이후 ACMCS를 눌러도 ACM 구동 안 됨. 눌러서 MCB 투입 · 차단.'],
+  ACM: ['보조공기압축기 (전동기)', 'Auxiliary Compressor Motor', 'M\u2032차 차내, DC 84V 또는 92.5V로 구동되는 직류 직권전동기. 정상 구동 5~6분, 정격 10분. 압축 공기 6.5~7.5㎏/㎠.'],
+  Re: ['저항', 'Resistor', '표시등 회로의 저항.'],
+};
+const KIND = { c: '연동 (계전기 접점)', nfb: '회로 차단기', lgs: 'LGS 및 접지', pb: '푸시버튼 스위치', mc: '전자 접촉기 주 접점', coil: '계전기 · 접촉기 코일', lamp: '표시등', d: '다이오드', mot: '전동기', res: '저항', bk: '제동 제어기 접점', bat: '축전지', acmg: '조압기 (압력 스위치)' };
+function stateTxt(s, e) {
+  const on = conducts(s, e);
+  switch (e.k) {
+    case 'nfb': case 'lgs': return s.st[e.id] ? '투입 (ON)' : '<b class="r">차단 (OFF)</b>';
+    case 'bk': return (s.st[e.id] ? '제동 핸들 투입 → 접점 닫힘' : '제동 핸들 취거 → 접점 열림') + (s.fault.has(e.id) ? ' · <b class="r">접점 불량</b>' : '');
+    case 'pb': return s.st[e.id] ? '누르는 중 → 연결' : '뗌 → 열림';
+    case 'c': { const R = s.R[e.rel]; return `${R.nm} ${R.on ? '<b class="g">여자</b>' : '무여자'} → ${e.nc}접점 ${on ? '닫힘' : '열림'}`; }
+    case 'mc': { const R = s.R[e.rel]; return `${R.nm} ${R.on ? '<b class="g">여자</b>' : '무여자'} → 주 접점 ${on ? '닫힘' : '열림'}`; }
+    case 'coil': return s.fault.has(e.id) ? '<b class="r">코일 단선</b>' : s.cur.has(e) ? '<b class="g">여자</b> (전류 흐름)' : '무여자';
+    case 'lamp': return s.cur.has(e) ? '<b class="g">점등</b>' : '소등';
+    case 'mot': return s.cur.has(e) ? '<b class="g">구동</b>' : '정지';
+    case 'd': return s.fault.has(e.id) ? '<b class="r">고장 (개방)</b>' : '정상';
+    case 'acmg': return `제1공기통 ${s.P1.toFixed(1)}㎏/㎠ → ${on ? '회로 연결' : '회로 차단'}` + (s.fault.has('ACMG') ? ' · <b class="r">고장</b>' : '');
+    case 'bat': return s.batV > 0 ? `DC ${s.batV}V` : '<b class="r">전압 없음</b>';
+    default: return s.lit.has(e) ? '가압' : '무가압';
+  }
+}
+function showPop(s, i, x, y) {
+  const e = s.M.E[i]; if (!e) return;
+  const D = DESC[e.dk] || [e.lab, '', ''];
+  let el = document.getElementById('atspop');
+  if (!el) { el = document.createElement('div'); el.id = 'atspop'; document.body.appendChild(el); }
+  el.innerHTML = `<button class="ap-x" aria-label="닫기">×</button><div class="ap-h"><b>${e.lab}</b><em>${KIND[e.k] || ''}</em></div><div class="ap-n">${D[0]}${D[1] ? ' · ' + D[1] : ''}</div><p class="ap-d">${D[2]}</p><div class="ap-row"><span>지금</span><p>${stateTxt(s, e)}</p></div>` + (e.click ? '<div class="ap-row"><span>조작</span><p>그림에서 이 기기를 눌러 바꿀 수 있어요.</p></div>' : '');
+  el.style.display = 'block';
+  const Wd = el.offsetWidth, H = el.offsetHeight;
+  el.style.left = Math.max(8, Math.min(innerWidth - Wd - 8, x + 14)) + 'px';
+  el.style.top = Math.max(8, Math.min(innerHeight - H - 8, y + 14)) + 'px';
+}
+document.addEventListener('click', e => { const el = document.getElementById('atspop'); if (!el || el.style.display === 'none') return; if (e.target.closest && e.target.closest('.ap-x')) el.style.display = 'none'; }, false);
+if (!document.getElementById('ckcss')) {
+  const st = document.createElement('style'); st.id = 'ckcss';
+  st.textContent = '.ckhit{fill:rgba(255,207,90,.04);stroke:rgba(255,207,90,.5);stroke-width:1.2;stroke-dasharray:4 3;cursor:pointer;pointer-events:all}.ckhit:hover{fill:rgba(255,207,90,.16);stroke:#ffcf5a;stroke-width:2}.cklb{fill:transparent;cursor:help;pointer-events:all}.cklb:hover{fill:rgba(255,255,255,.08)}';
+  document.head.appendChild(st);
+}
+
+/* ---------- 장면 · 목차 ---------- */
+['22', '24', '29'].forEach(fk => { SC['ck' + fk] = { cams: { full: [800, 380, 1600] }, sigx: S => V(S, 'ck' + fk), build: S => render(fk, V(S, 'ck' + fk)) }; });
+const SET = (fk, sk, c) => { const o = { ['ck' + fk]: sk }; Object.defineProperty(o, 'ckc', { enumerable: true, get: () => `${fk}:${sk}|${c}|${Math.random().toString(36).slice(2, 7)}` }); return o; };
+TABS.splice(TABS.findIndex(t => t.id === 'car') + 1, 0, { id: 'ckt', code: 'CKT', name: '회로도' });
+TOPICS.push(
+  { id: 'ck22', tab: 'ckt', ic: '103', name: '103선 가압 회로 (그림 2-22)', scene: 'ck22', ctl: ['ov_ck22', 'ov_ckspd', 'ov_ckrst'], pins: [], no3d: true,
+    steps: [
+      { at: [700, 600], set: SET('22', 'ok', 'reset'), cap: '처음 상태: <b>Bat → 101선 → BatN1 → 102선</b>. 102선에는 항상 축전지 전압이 있어요 (전 · 후부 TC, T1). 점선 테두리 기기는 직접 눌러 볼 수 있어요.', dur: 7000, focus: [] },
+      { at: [700, 600], set: SET('22', 'ok', 'bk:S2F:1'), cap: '전부 TC 제동 핸들 투입 → <b>BatKN1 → 102a → S2 → 104선</b> → 각 차 <b>Dd → BatKN2 → BatK → LGS</b> → BatK 여자 (전 · 후부 TC, T1)', dur: 9000, focus: [] },
+      { at: [700, 600], set: SET('22', 'ok', 'none'), cap: 'BatK 접점 닫힘 → <b>Bat → 101 → BatK 접점 → 101a → BatN2 → 103선</b> 가압 (DC 84V 또는 92.5V)', dur: 7000, focus: [] },
+      { at: [700, 600], set: SET('22', 'ok', 'pan:x:1'), cap: "기동 완료로 Pan 상승 → <b>M'차 PanR(a)</b> 닫힘 → <b>101a → PanR(a) → 101b → Dd → BatKN2 → BatK</b> (자기유지 길)", dur: 8000, focus: [] },
+      { at: [700, 600], set: SET('22', 'ok', 'bk:S2F:0'), cap: '제동 핸들을 취거해도 104선만 끊기고 <b>PanR(a)로 BatK 여자 유지 → 103선 가압 유지</b>', dur: 8000, focus: [] },
+      { at: [700, 600], set: SET('22', 'ok', 'none'), cap: '직접 해 보세요: 그림의 <b>S2 · 차단기 · LGS · PanR</b>을 누르면 동작해요. 아래 <b>상황</b> 버튼으로 고장을 골라요.', dur: 7000, focus: [] },
+    ] },
+  { id: 'ck24', tab: 'ckt', ic: 'SEL', name: '운전실 선택 회로 (그림 2-24)', scene: 'ck24', ctl: ['ov_ck24', 'ov_ckspd', 'ov_ckrst'], pins: [], no3d: true,
+    steps: [
+      { at: [790, 470], set: SET('24', 'ok', 'reset'), cap: '103선 가압 완료 상태(BatK 여자). 결선도는 모든 계전기가 <b>무여자</b>인 상태로 그려요.', dur: 6000, focus: [] },
+      { at: [790, 470], set: SET('24', 'ok', 'bk:S9F:1'), cap: '왼쪽 TC 제동 핸들 투입 → <b>103 → HCRN → S9 → TCR1(b) → HCR1 · 2 · 3 · 4 → LGS</b> → HCR 여자 = 전부 운전실', dur: 8000, focus: [] },
+      { at: [790, 470], set: SET('24', 'ok', 'none'), cap: '<b>HCR1(a) → Dd1 → 106선</b> → 후부 TC <b>HCR1(b) → TCR1 · 2 → LGS</b> → TCR 여자 = 후부 운전실. 후부 <b>TCR1(b) 열림</b>', dur: 8000, focus: [] },
+      { at: [790, 470], set: SET('24', 'ok', 'bk:S9R:1'), cap: '후부에서 제동 핸들을 투입해도 <b>TCR1(b)가 열려</b> 회로가 안 만들어져요 → 운전실 선택 불가', dur: 7000, focus: [] },
+      { at: [790, 470], set: SET('24', 'hcr2', 'bk:S9F:1'), cap: 'HCR1~4는 <b>직렬</b>: HCR2 코일 하나만 단선돼도 <b>모두 무여자</b> → ATS 전원 · PanUS · MCBCS를 한 운전실에서 동시에 못 쓰는 일을 막음', dur: 8000, focus: [] },
+    ] },
+  { id: 'ck29', tab: 'ckt', ic: 'ACM', name: 'ACM 공기 배관 · 사용 기기 (그림 2-29)', scene: 'ck29', ctl: ['ov_ck29', 'ov_ckspd', 'ov_ckrst'], pins: [], no3d: true,
+    steps: [
+      { at: [1300, 300], set: SET('29', 'ok', 'reset'), cap: '공기가 없는 상태. 기동에 필요한 <b>5㎏/㎠</b> 공기를 만들려고 ACMCS를 눌러 ACM을 구동해요. 그림 속 <b>ACMCS</b>를 직접 눌러도 돼요.', dur: 6000, focus: [] },
+      { at: [1300, 300], set: SET('29', 'ok', 'pb:ACMCS_T:2.4'), cap: '전부 운전실 ACMCS → <b>103 → HCRN → 111선 → ACMKN → 111a → Dd12 → MCBR2(b) → ACMK</b> 여자, ACMLp 점등', dur: 7000, focus: [] },
+      { at: [1300, 300], set: SET('29', 'ok', 'none'), cap: 'ACMK 접점 → <b>103 → ACMN → 111b → ACMG → ACMK → 111c → ACM</b> 구동. 손을 떼도 <b>Dd10 → 111d → ACMK(a) → 111e</b>로 자기유지', dur: 7000, focus: [] },
+      { at: [1300, 300], set: SET('29', 'ok', 'none'), cap: '공기: <b>ACM → 역지밸브 → 제1공기통 → 역지밸브 → 감압밸브(5) → 제2공기통 → Pan · MCB · ADCg · EGS · L1 · L2 · L3</b>', dur: 8000, focus: [] },
+      { at: [1300, 300], set: SET('29', 'ok', 'none'), cap: '<b>7.5㎏/㎠ 이상 → ACMG가 111b · 111c 차단</b> → ACM 정지 · ACMLp 소등 (ACMK는 자기유지). 6.5 이하가 되면 다시 구동', dur: 9000, focus: [] },
+      { at: [1300, 300], set: SET('29', 'ok', 'mcb:x:1'), cap: '<b>MCB 투입 → MCBR2(b) 열림 → ACMK 무여자</b>. 이후 공기는 <b>CM → MR(9) → 역지밸브 → 제1공기통 → 감압밸브(5)</b>', dur: 8000, focus: [] },
+    ] },
+);
+})();
