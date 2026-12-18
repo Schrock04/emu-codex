@@ -10,6 +10,7 @@
 (() => {
 Object.assign(window.OVCTL, {
   ck22: { scene: 'ck22', label: '상황', def: 'ok', opts: [['ok', '정상 (처음)'], ['nobat', '축전지 전압 없음'], ['kn1', '전부 BatKN1 차단'], ['kn2', 'T1 BatKN2 차단'], ['s2', '전부 S2 접점 불량'], ['lgs', '전부 LGS 차단']] },
+  ck23: { scene: 'ck23', label: '상황', def: 'ok', opts: [['ok', '기동 전 (축전지)'], ['run', '기동 완료 (SIV)'], ['sivf', '전부 TC SIV 고장'], ['sivt', 'T1 SIV 고장 · ESK'], ['bcn', '전부 BCN 차단'], ['nobat', '축전지 전압 없음']] },
   ck24: { scene: 'ck24', label: '상황', def: 'ok', opts: [['ok', '정상 (103선 가압 완료)'], ['hcr2', '전부 HCR2 코일 단선'], ['hcrn', '전부 HCRN 차단'], ['dd1', '전부 Dd1 고장'], ['lgs', '후부 LGS 차단'], ['nobat', '103선 무가압']] },
   ck29: { scene: 'ck29', label: '상황', def: 'ok', opts: [['ok', '공기 없음 (처음)'], ['full', '공기 충분 (7.5 이상)'], ['acmg', 'ACMG 고장'], ['mcb', 'MCB 투입 후'], ['acmn', 'ACMN 차단'], ['nobat', '축전지 전압 없음']] },
   ckspd: { scene: null, label: '흐름 속도', def: '1', opts: [['0', '❚❚ 정지'], ['0.25', '0.25배'], ['0.5', '0.5배'], ['1', '1배'], ['2', '2배']] },
@@ -21,11 +22,11 @@ OVCTL.ckrst.live = (v, S) => { if (SIM) { initSim(SIM.fk, SIM.sk, document.getEl
 const V = (S, k) => S[k] || OVCTL[k].def;
 
 /* ---------- 색 · 크기 ---------- */
-const COL = { '103': '#ff5a5a', '102': '#ffcf5a', '104': '#5aa9ff', '106': '#b08cff', '111': '#5aa9ff', '105': '#ffa64d', y: '#ffcf5a', r: '#ff5a5a', b: '#5aa9ff', p: '#b08cff', o: '#ffa64d', g: '#5fd38d' };
+const COL = { ac: '#8c7bff', '191': '#ff5a5a', '103': '#ff5a5a', '102': '#ffcf5a', '104': '#5aa9ff', '106': '#b08cff', '111': '#5aa9ff', '105': '#ffa64d', y: '#ffcf5a', r: '#ff5a5a', b: '#5aa9ff', p: '#b08cff', o: '#ffa64d', g: '#5fd38d' };
 const DIM = '#3b4249', INK = '#c9d1d9', GRN = '#5fd38d', RED = '#ff4d4d', YEL = '#ffcf5a';
 const SPEED = 300;            // 전기가 퍼지는 빠르기 (그림 px / 초, 1배)
 const HOLD = 0.35;            // 코일에 전기가 닿은 뒤 여자까지
-const HALF = { c: 19, nfb: 19, lgs: 19, pb: 19, mc: 7, coil: 22, lamp: 14, d: 10, mot: 18, res: 14, bk: 34, bat: 34, acmg: 19, jp: 14 };
+const HALF = { c: 19, nfb: 19, lgs: 19, pb: 19, mc: 7, coil: 22, lamp: 14, d: 10, mot: 18, res: 14, bk: 34, bat: 34, acmg: 19, jp: 14, siv: 2, vm: 20, ri: 0.1 };
 
 /* ---------- 모델 만들기 도구 ---------- */
 const Mk = () => ({ N: {}, E: [], gnd: new Set(), src: [], deco: '', top: '' });
@@ -153,6 +154,71 @@ FIGS['22'] = {
     NM(M, [['920,310', '804,310', '101a'], ['776,310', '740,310', '101a'], ['680,310', '776,350', '101b'], ['1320,310', '1204,310', '101a'], ['1176,310', '1150,310', '101a'], ['1090,310', '1176,350', '101b'], ['920,470', '980,470', '101'], ['980,300', '980,470', '101'], ['1320,470', '1380,470', '101'], ['1380,300', '1380,470', '101'], ['1530,290', '1530,420', '102a']]);
   },
   meter(s) { const on = s.lit.size && [...s.lit.keys()].some(e => e.ln === '103' && e.k === 'w' && e.a === '20,110'); return `103선 축전지 전압계  <tspan style="fill:${on ? YEL : '#8a939b'}">${on ? 'DC ' + s.batV + 'V' : '0V'}</tspan>`; },
+};
+
+/* =========================================================
+   그림 2-23 기동 완료 후 103선 전원 공급
+   ========================================================= */
+const SIVV = 100, ACV = 440;
+FIGS['23'] = {
+  title: '[그림 2-23] 기동 완료 후 103선 전원 공급', def: 'ok', batV: 84,
+  relays: { BatK: { nm: 'BatK (전 · 후부 TC, T1)', ext: 1, def: 1 }, ESK1: { nm: 'ESK (M · M′ · T · M′ 구간)', ext: 1 }, ESK2: { nm: 'ESK (T · M · M′ 구간)', ext: 1 } },
+  sc: {
+    ok: { n: '기동 전 — SIV 정지, 축전지 전압(DC 84V)으로 103선 가압 (BatK 여자 상태)' },
+    run: { n: '기동 완료 — SIV 3대가 DC 100V를 103선에 공급 · 축전지 충전', siv: 1 },
+    sivf: { n: '전부 TC SIV 고장 — 나머지 SIV가 103선 공급 (103선은 편성 관통)', siv: 1, fault: ['SIV_F'] },
+    sivt: { n: 'T1차 SIV 고장 — 연장급전 취급으로 ESK 투입', siv: 1, fault: ['SIV_T'] },
+    bcn: { n: '전부 TC BCN 차단 — 전부 TC SIV의 DC 100V가 103선에 못 들어감', siv: 1, off: ['BCN_F'] },
+    nobat: { n: '축전지 전압 없음 (방전) — 기동 전 103선 무가압', batV: 0 },
+  },
+  build(M) {
+    M.defc = COL['103'];
+    [440, 640, 960, 1160].forEach(x => M.deco += dashV(x, 30, 700));
+    [['TC', 220], ["M · M′ · T · M′", 540], ['T1', 760], ["T · M · M′", 1060], ['TC', 1360]].forEach(([s, x]) => M.deco += tx(x, 40, s, 'lbl b', 'middle'));
+    M.deco += tx(540, 322, '103', 'tiny', 'middle') + tx(1060, 322, '103', 'tiny', 'middle') + tx(40, 322, '103');
+    M.deco += tx(310, 76, 'AC 3상 440V', 'tiny dim') + tx(1180, 76, 'AC 3상 440V', 'tiny dim');
+    bus(M, '103', 330, [40, 120, 220, 320, 'J440', 'J640', 760, 840, 'J960', 'J1160', 1260, 1360, 1460, 1560]);
+    // AC 3상 (SIV 출력 · 연장급전)
+    const acn = { F: [], T: [], R: [] };
+    [85, 110, 135].forEach((y, i) => {
+      acn.F.push(nd(M, [290, y])); acn.T.push(nd(M, [690, y]), nd(M, [830, y])); acn.R.push(nd(M, [1290, y]));
+      bus(M, 'ac', y, [290, 'J440', 527]);
+      Cp(M, 'mc', 'ESK1_' + i, [527, y], [553, y], Object.assign({ ln: 'ac', rel: 'ESK1', dk: 'ESK' }, i === 1 ? { click: 'ESK1' } : {}, i === 2 ? { lab: 'ESK', lp: [0, 26, 'middle'] } : {}));
+      bus(M, 'ac', y, [553, 'J640', 690]);
+      bus(M, 'ac', y, [830, 'J960', 1047]);
+      Cp(M, 'mc', 'ESK2_' + i, [1047, y], [1073, y], Object.assign({ ln: 'ac', rel: 'ESK2', dk: 'ESK' }, i === 1 ? { click: 'ESK2' } : {}, i === 2 ? { lab: 'ESK', lp: [0, 26, 'middle'] } : {}));
+      bus(M, 'ac', y, [1073, 'J1160', 1290]);
+    });
+    // SIV → 191선 → BCN → 103선
+    [['F', 220, 'TC'], ['T', 760, 'T1'], ['R', 1360, 'TC']].forEach(([k, x]) => {
+      Cp(M, 'siv', 'SIV_' + k, [x, 110], [x, 155], { ln: '191', acn: acn[k], box: [x - 70, 65, 140, 90], click: 1, dk: 'SIV', lab: 'SIV', lp: [-60, -72, 'start'], at: 132 });
+      W(M, [x, 155], [x, 200], '191'); M.deco += tx(x + 10, 182, '191', 'tiny');
+      Cp(M, 'nfb', 'BCN_' + k, [x, 200], [x, 290], { ln: '191', lab: 'BCN', click: 1, dk: 'BCN' });
+      W(M, [x, 290], [x, 330], '191');
+    });
+    // 축전지 전압계 (전 · 후부 TC)
+    [['F', 120, 1], ['R', 1460, -1]].forEach(([k, x, d]) => {
+      const lp = d > 0 ? undefined : [-26, 5, 'end'];
+      Cp(M, 'nfb', 'VN_' + k, [x, 330], [x, 420], { ln: '103', lab: 'VN', click: 1, dk: 'VN', lp });
+      Cp(M, 'vm', 'VM_' + k, [x, 420], [x, 520], { ln: '103', lab: '전압계', dk: 'VM', lp: lp || [28, 5, 'start'] });
+      W(M, [x, 520], [x, 580], '103');
+      Cp(M, 'lgs', 'LGSV_' + k, [x, 580], [x, 660], { ln: '103', lab: 'LGS', click: 1, dk: 'LGS', lp }); GND(M, [x, 660]);
+    });
+    // 축전지 쪽 (BatN2 · BatK 접점 · Battery)
+    [['F', 320, 1], ['T', 840, 1], ['R', 1260, -1]].forEach(([k, x, d]) => {
+      const lp = d > 0 ? undefined : [-26, 5, 'end'];
+      Cp(M, 'nfb', 'BatN2_' + k, [x, 330], [x, 410], { ln: 'y', lab: 'BatN2', click: 1, dk: 'BatN2', lp });
+      Cp(M, 'mc', 'BatK_' + k, [x, 410], [x, 460], { ln: 'y', rel: 'BatK', lab: 'BatK', dk: 'BatKc', lp });
+      Cp(M, 'ri', 'Ri_' + k, [x, 460], [x, 490], { ln: 'y' });
+      Cp(M, 'bat', 'Bat_' + k, [x, 490], [x, 580], { ln: 'y', lab: 'Battery', dk: 'Bat', lp: lp || [40, 5, 'start'] });
+      Cp(M, 'lgs', 'LGSB_' + k, [x, 580], [x, 660], { ln: 'y', lab: 'LGS', click: 1, dk: 'LGS', lp }); GND(M, [x, 660]);
+    });
+  },
+  meter(s) {
+    const vm = id => { const e = s.M.E.find(x => x.id === id); return e ? nodeV(s, e.a) : 0; };
+    const f = v => v < 0.5 ? '<tspan style="fill:#8a939b">0V</tspan>' : `<tspan style="fill:${v > 95 ? GRN : YEL}">DC ${v.toFixed(0)}V</tspan>`;
+    return `축전지 전압계  전부 TC ${f(vm('VM_F'))}  ·  후부 TC ${f(vm('VM_R'))}   (기동 전 DC 84V 또는 92.5V · 기동 후 DC 100V)`;
+  },
 };
 
 /* =========================================================
@@ -311,7 +377,7 @@ FIGS['29'] = {
     a += cock(1300, 470, 'cock') + cock(1300, 530, 'cock');
     a += box(1280, 592, 130, 46, 'L1 · L2 · L3', 'p2', 'L');
     a += tx(1500, 682, 'MR', 'lbl b', 'end');
-    a += `<text id="ckP1" x="940" y="430" class="lbl b" style="fill:${YEL}"></text><text id="ckP2" x="940" y="150" class="lbl b" style="fill:${YEL}"></text><text id="ckMR" x="1500" y="712" class="tiny" text-anchor="end" style="fill:#ff8a8a"></text>`;
+    a += `<text id="ckP1" x="940" y="430" class="lbl b" style="fill:${YEL}"></text><text id="ckL1" x="940" y="452" class="tiny" style="fill:#8a939b"></text><text id="ckL2" x="940" y="172" class="tiny" style="fill:#8a939b"></text><text id="ckP2" x="940" y="150" class="lbl b" style="fill:${YEL}"></text><text id="ckMR" x="1500" y="712" class="tiny" text-anchor="end" style="fill:#ff8a8a"></text>`;
     a += tx(1560, 740, '화면 시간은 실제보다 빠름 (실제 ACM 구동 5~6분 · 정격 10분)', 'tiny dim', 'end');
     M.top = a;
     NM(M, [['540,580', '540,640', '100c2']]);
@@ -361,6 +427,19 @@ function symbol(s, e) {
       h += L(-g, -12, -g, 12, c, 4.5, ';stroke-linecap:butt') + L(g, -12, g, 12, c, 4.5, ';stroke-linecap:butt');
       break;
     }
+    case 'siv': {
+      const [bx, by, bw, bh] = e.box, run = s.siv && s.siv[e.id] && !s.fault.has(e.id), bad = s.fault.has(e.id);
+      h += `<rect x="${bx}" y="${by}" width="${bw}" height="${bh}" style="fill:${run ? 'rgba(95,211,141,.10)' : '#0b0d0f'};stroke:${bad ? RED : run ? GRN : INK};stroke-width:2"/>`;
+      h += `<text x="${bx + bw / 2}" y="${by + 40}" class="lbl b" text-anchor="middle" style="fill:${bad ? RED : '#e8ecef'}">SIV</text>`;
+      h += `<text x="${bx + bw / 2}" y="${by + 62}" class="tiny" text-anchor="middle" style="fill:${bad ? RED : run ? GRN : '#8a939b'}">${bad ? '고장 (출력 없음)' : run ? 'DC 100V · AC 440V' : '정지 (기동 전)'}</text>`;
+      break;
+    }
+    case 'vm': {
+      const v = nodeV(s, e.a), c = v >= 0.5 ? (v > 95 ? GRN : YEL) : INK;
+      h += Cc(0, 0, 18, c, '#0b0d0f', 2) + `<text x="${cx}" y="${cy + 6}" class="lbl b" text-anchor="middle" style="fill:${c}">V</text>`;
+      break;
+    }
+    case 'ri': break;
     case 'coil': {
       const c = cur ? GRN : (s.fault.has(e.id) ? RED : INK);
       h += Cc(-18, 0, 4.5, term) + Cc(18, 0, 4.5, term) + Pd([['M', -15, -3], ['L', -8, -16], ['L', 0, -7], ['L', 8, -16], ['L', 15, -3]], c, 2.2);
@@ -424,7 +503,8 @@ function acmgCyl(s, cx, cy) {
     + `<rect x="${px.toFixed(1)}" y="${y0 + 2}" width="4" height="24" style="fill:#e8ecef"/>`;
 }
 function hitBox(e) {
-  const [cx, cy] = e.c, vert = e.ax === 'v', H = HALF[e.k] + 6, Wd = e.k === 'bk' ? 26 : 24;
+  if (e.k === 'siv') { const [bx, by, bw, bh] = e.box; return `<rect class="ckhit" data-ckc="${e.id}" x="${bx - 6}" y="${by - 6}" width="${bw + 12}" height="${bh + 12}" rx="6"/>`; }
+  const [cx, cy] = e.c, vert = e.ax === 'v', H = HALF[e.k] + 6, Wd = e.k === 'bk' ? 26 : e.ln === 'ac' ? 32 : 24;
   const r = vert ? [cx - Wd, cy - H, Wd * 2, H * 2] : [cx - H, cy - Wd - 4, H * 2, Wd * 2];
   return `<rect class="ckhit" data-ckc="${e.id}" x="${r[0]}" y="${r[1]}" width="${r[2]}" height="${r[3]}" rx="6"/>`;
 }
@@ -436,7 +516,7 @@ function conducts(s, e) {
   if (e.k === 'acmg') return s.acmgClosed;
   if (s.fault.has(e.id)) return false;
   switch (e.k) {
-    case 'w': case 'jp': case 'res': case 'coil': case 'lamp': case 'mot': case 'd': return true;
+    case 'w': case 'jp': case 'res': case 'coil': case 'lamp': case 'mot': case 'd': case 'ri': case 'vm': return true;
     case 'nfb': case 'lgs': case 'bk': case 'pb': return !!s.st[e.id];
     case 'c': { const r = s.R[e.rel].on; return e.nc === 'a' ? r : !r; }
     case 'mc': return s.R[e.rel].on;
@@ -448,7 +528,8 @@ const GW = 1e5, GL = 1;
 function gOf(s, e, dOn) {
   if (e.k === 'bat' || !conducts(s, e)) return 0;
   if (e.k === 'd') return dOn[e.i] ? GW : 0;
-  return /^(coil|lamp|mot|res)$/.test(e.k) ? GL : GW;
+  if (e.k === 'vm') return 1e-5;
+  return /^(coil|lamp|mot|res|ri)$/.test(e.k) ? GL : GW;
 }
 function solve(s) {
   const M = s.M, fixed = {};
@@ -465,6 +546,7 @@ function solve(s) {
     if (s.supply) M.src.forEach(n => src.push(n));
   }
   src.forEach(n => fixed[n] = s.batV);
+  M.E.forEach(e => { if (e.k !== 'siv' || !s.siv || !s.siv[e.id] || s.fault.has(e.id)) return; fixed[e.b] = SIVV; src.push(e.b); (e.acn || []).forEach(k => { fixed[k] = ACV; src.push(k); }); });
   const keys = Object.keys(M.N).filter(k => !(k in fixed)), idx = {}; keys.forEach((k, i) => idx[k] = i);
   const n = keys.length, dOn = {}; M.E.forEach(e => { if (e.k === 'd') dOn[e.i] = false; });
   let Vn = {};
@@ -490,7 +572,7 @@ function solve(s) {
     M.E.forEach(e => { if (e.k !== 'd' || !conducts(s, e)) return; const fw = Vn[e.a] - Vn[e.b]; if (dOn[e.i] && fw < -0.01) { dOn[e.i] = false; ch = true; } else if (!dOn[e.i] && fw > 0.01) { dOn[e.i] = true; ch = true; } });
     if (!ch) break;
   }
-  const Vs = Math.max(1, s.batV), lit = new Map(), cur = new Set(), I = {};
+  const Vs = Math.max(1, s.batV, ...src.map(n => fixed[n])), lit = new Map(), cur = new Set(), I = {};
   // 도착 순서: 전원에서 (켜진 선만 따라) 거리
   const on = [];
   M.E.forEach(e => {
@@ -525,7 +607,8 @@ function initSim(fk, sk, root) {
   const s = { fk, sk, key: fk + ':' + sk, F, M, sc, T: 0, st: {}, R: {}, fault: new Set(sc.fault || []), ev: [], vis: {}, lit: new Map(), cur: new Set(),
     batV: sc.batV != null ? sc.batV : (F.batV || 84), supply: !sc.noSupply, P1: sc.P1 || 0, P2: sc.P2 || 0, MR: sc.MR || 0, acmgClosed: true, log: [] };
   if (sc.noSupply) s.batV = 0;
-  Object.entries(F.relays).forEach(([k, r]) => s.R[k] = { on: !!(sc.rel && sc.rel[k]), ext: !!r.ext, nm: r.nm, hide: r.hide, pend: null });
+  s.siv = {}; M.E.forEach(e => { if (e.k === 'siv') s.siv[e.id] = !!sc.siv; });
+  Object.entries(F.relays).forEach(([k, r]) => s.R[k] = { on: sc.rel && k in sc.rel ? !!sc.rel[k] : !!r.def, ext: !!r.ext, nm: r.nm, hide: r.hide, pend: null });
   M.E.forEach(e => { if (e.k === 'nfb' || e.k === 'lgs') s.st[e.id] = !(sc.off || []).includes(e.id); if (e.k === 'bk' || e.k === 'pb') s.st[e.id] = false; });
   if (F.air) s.acmgClosed = s.fault.has('ACMG') || s.P1 < 7.5;
   // 처음 상태는 바로 맞춰 둠 (애니메이션 없이)
@@ -624,10 +707,16 @@ function airTick(s, dt) {
   if (run) s.P1 = Math.min(8.7, s.P1 + 0.5 * dt * (1 - ven));
   s.vent = run && pc >= 8.5;
   if (s.MR > s.P1) s.P1 = Math.min(s.MR, s.P1 + 1.4 * dt);
-  if (s.P1 > s.P2 && s.P2 < 5) s.P2 = Math.min(Math.min(s.P1, 5), s.P2 + 0.9 * dt);
+  // 공기통 누설 · 기기 사용으로 서서히 빠짐 (화면 시간은 빠르게): 제2공기통이 더 빨리 빠지고 감압밸브로 제1공기통에서 다시 채움
+  s.P1 = Math.max(0, s.P1 - 0.012 * dt * Math.min(1, s.P1));
+  s.P2 = Math.max(0, s.P2 - 0.06 * dt * Math.min(1, s.P2));
+  // 감압밸브: 제2공기통이 4.8 아래로 내려가면 열려 5.0까지 채우고 닫힘
+  if (s.P2 <= 4.8) s.rvOpen = true; else if (s.P2 >= 4.999) s.rvOpen = false;
+  if (s.rvOpen && s.P1 > s.P2) { const d = Math.max(0, Math.min(0.7 * dt, Math.min(s.P1, 5) - s.P2)); s.P2 += d; s.P1 = Math.max(0, s.P1 - d * 0.35); }
+  s.leak1 = s.P1 < p0 - 1e-6 && s.P1 > 0.05; s.leak2 = s.P2 < q0 - 1e-6 && s.P2 > 0.05;
   if (!s.fault.has('ACMG')) {
     if (s.acmgClosed && s.P1 >= 7.5) { s.acmgClosed = false; logEv(s, 'ACMG 회로 차단 (7.5 이상)'); update(s); }
-    else if (!s.acmgClosed && s.P1 <= 6.5) { s.acmgClosed = true; logEv(s, 'ACMG 회로 연결 (6.5 이하)'); update(s); }
+    else if (!s.acmgClosed && s.P1 <= 6.5) { s.acmgClosed = true; logEv(s, s.R.ACMK && s.R.ACMK.on ? 'ACMG 회로 연결 (6.5 이하) → ACMK 자기유지로 ACM 재구동' : 'ACMG 회로 연결 (6.5 이하)'); update(s); }
   }
   s.rise = { c: run, p1: s.P1 > p0 + 1e-6, p2: s.P2 > q0 + 1e-6, mr: false };
   airPaint(s);
@@ -642,7 +731,7 @@ function airPaint(s) {
   s.air.t.forEach(el => { el.style.fillOpacity = String(Math.min(1, P[el.dataset.tank] / 9) * 0.75); });
   s.air.d.forEach(el => { const ok = s.P2 >= 4.5; el.style.fill = ok ? 'rgba(255,207,90,.22)' : '#0b0d0f'; el.style.stroke = ok ? YEL : INK; });
   const t = (id, v) => { const el = s.root.querySelector('#' + id); if (el) el.textContent = v; };
-  t('ckP1', s.P1.toFixed(1) + ' ㎏/㎠'); t('ckP2', s.P2.toFixed(1) + ' ㎏/㎠'); t('ckMR', 'MR ' + s.MR.toFixed(1) + ' ㎏/㎠' + (s.R.MCBR2 && s.R.MCBR2.on ? ' (CM 가동)' : ''));
+  t('ckL1', s.leak1 ? '↓ 서서히 빠지는 중' : ''); t('ckL2', s.leak2 ? '↓ 서서히 빠지는 중' : (s.rvOpen && s.P2 > 0.05 && s.P2 < 5 ? '↑ 감압밸브로 보충' : '')); t('ckP1', s.P1.toFixed(1) + ' ㎏/㎠'); t('ckP2', s.P2.toFixed(1) + ' ㎏/㎠'); t('ckMR', 'MR ' + s.MR.toFixed(1) + ' ㎏/㎠' + (s.R.MCBR2 && s.R.MCBR2.on ? ' (CM 가동)' : ''));
   const gi = s.root.querySelector('#ckgin'); if (gi && Math.abs((s.gP || -1) - s.P1) > 0.02) { s.gP = s.P1; gi.innerHTML = acmgCyl(s, 700, 285); }
   const vt = s.root.querySelector('#ckvent'); if (vt) vt.style.opacity = s.vent ? String(0.4 + 0.6 * Math.abs(Math.sin(s.T * 5))) : '0';
 }
@@ -699,6 +788,11 @@ function act(s, id, how) {
     return;
   }
   if (how !== 'down') return;
+  if (e.k === 'siv') {
+    if (s.fault.has(id)) { logEv(s, 'SIV 고장 — 출력 안 됨'); syncSyms(s); return; }
+    s.siv[id] = !s.siv[id]; logEv(s, s.siv[id] ? 'SIV 기동 → DC 100V · AC 440V 출력' : 'SIV 정지'); update(s); return;
+  }
+  if (e.click && e.click !== 'PanR' && e.click !== 'MCBR2' && s.R[e.click] && s.R[e.click].ext) { const R = s.R[e.click]; R.on = !R.on; logEv(s, `${R.nm} ${R.on ? '투입' : '개방'}`); update(s); return; }
   if (e.click === 'PanR') { s.R.PanR.on = !s.R.PanR.on; logEv(s, s.R.PanR.on ? 'Pan 상승 → PanR 여자' : 'Pan 하강 → PanR 무여자'); update(s); return; }
   if (e.click === 'MCBR2') { setMcb(s, !s.R.MCBR2.on); return; }
   if (e.k === 'bk') { s.st[id] = !s.st[id]; logEv(s, `제동 핸들 ${s.st[id] ? '투입' : '취거'} (${e.lab})`); update(s); return; }
@@ -725,6 +819,8 @@ function runCmd(s, c) {
   else if (a === 'pan') { const on = v === '1'; if (s.R.PanR.on !== on) { s.R.PanR.on = on; logEv(s, on ? 'Pan 상승 → PanR 여자' : 'Pan 하강'); update(s); } }
   else if (a === 'pb') { act(s, id, 'down'); s.pbT = s.T; release(s, id, +v || 2.4); }
   else if (a === 'mcb') setMcb(s, v === '1');
+  else if (a === 'siv') { const on = v === '1'; let n = 0; s.M.E.forEach(e => { if (e.k === 'siv' && (id === 'all' || e.id === id) && !s.fault.has(e.id) && s.siv[e.id] !== on) { s.siv[e.id] = on; n++; } }); if (n) { logEv(s, on ? 'SIV 기동 → DC 100V · AC 440V 출력' : 'SIV 정지'); update(s); } }
+  else if (a === 'rel') { const R = s.R[id], on = v === '1'; if (R && R.on !== on) { R.on = on; logEv(s, `${R.nm} ${on ? '투입' : '개방'}`); update(s); } }
 }
 
 /* ---------- 프레임 루프 ---------- */
@@ -795,8 +891,13 @@ const DESC = {
   MCBR2: ['주차단기 제2계전기 연동 MCBR2(b)', 'MCB Relay 2', 'MCB가 투입되면 MCBR2가 여자되어 (b)가 열림 → ACMK 무여자, 이후 ACMCS를 눌러도 ACM 구동 안 됨. 눌러서 MCB 투입 · 차단.'],
   ACM: ['보조공기압축기 (전동기)', 'Auxiliary Compressor Motor', 'M\u2032차 차내, DC 84V 또는 92.5V로 구동되는 직류 직권전동기. 정상 구동 5~6분, 정격 10분. 압축 공기 6.5~7.5㎏/㎠.'],
   Re: ['저항', 'Resistor', '표시등 회로의 저항.'],
+  SIV: ['보조전원장치', 'Static Inverter', '기동이 완료되면 AC 3상 440V와 DC 100V를 출력합니다. DC 100V는 191선 → BCN → 103선으로 들어가 제어 전원으로 쓰고 축전지도 충전합니다. 전 · 후부 TC차와 T1차에 있습니다. 눌러서 기동 · 정지.'],
+  BCN: ['축전지 충전 회로차단기', 'Battery Charge NFB', 'SIV → 191선 → BCN → 103선. 차단하면 그 차 SIV의 DC 100V가 103선에 들어가지 못합니다. 눌러서 투입 · 차단.'],
+  VN: ['(축전지) 전압계 회로차단기', 'DC Voltmeter NFB', '103선 → VN → 축전지 전압계 → LGS. 눌러서 투입 · 차단.'],
+  VM: ['축전지 전압계', 'DC Voltmeter', '기동 전에는 DC 84V 또는 92.5V(축전지 전압), 기동 후에는 DC 100V(SIV 출력)를 현시합니다.'],
+  ESK: ['연장급전 접촉기', 'Extension Supply Contactor', 'T차 하부에 있습니다. 1개 Unit의 Pan을 내리거나 SIV가 고장 나면 연장급전 취급으로 ESK를 투입해 이웃 SIV의 AC 440V를 공급합니다. 눌러서 투입 · 개방.'],
 };
-const KIND = { c: '연동 (계전기 접점)', nfb: '회로 차단기', lgs: 'LGS 및 접지', pb: '푸시버튼 스위치', mc: '전자 접촉기 주 접점', coil: '계전기 · 접촉기 코일', lamp: '표시등', d: '다이오드', mot: '전동기', res: '저항', bk: '제동 제어기 접점', bat: '축전지', acmg: '조압기 (압력 스위치)' };
+const KIND = { c: '연동 (계전기 접점)', nfb: '회로 차단기', lgs: 'LGS 및 접지', pb: '푸시버튼 스위치', mc: '전자 접촉기 주 접점', coil: '계전기 · 접촉기 코일', lamp: '표시등', d: '다이오드', mot: '전동기', res: '저항', bk: '제동 제어기 접점', bat: '축전지', acmg: '조압기 (압력 스위치)', siv: '정지형 인버터', vm: '전압계' };
 function stateTxt(s, e) {
   const on = conducts(s, e);
   switch (e.k) {
@@ -810,7 +911,13 @@ function stateTxt(s, e) {
     case 'mot': return s.cur.has(e) ? '<b class="g">구동</b>' : '정지';
     case 'd': return s.fault.has(e.id) ? '<b class="r">고장 (개방)</b>' : '정상';
     case 'acmg': return `제1공기통 ${s.P1.toFixed(1)}㎏/㎠ → ${on ? '회로 연결' : '회로 차단'}` + (s.fault.has('ACMG') ? ' · <b class="r">고장</b>' : '');
-    case 'bat': return s.batV > 0 ? `DC ${s.batV}V` : '<b class="r">전압 없음</b>';
+    case 'bat': {
+      const ri = s.M.E.find(x => x.k === 'ri' && x.b === e.a), I = ri && s.Vn ? (s.Vn[ri.a] || 0) - (s.Vn[ri.b] || 0) : 0;
+      const base = s.batV > 0 ? `DC ${s.batV}V` : '<b class="r">전압 없음 (방전)</b>';
+      return base + (ri && s.cur.has(ri) ? (I > 0 ? ' · <b class="g">충전 중 (SIV DC 100V)</b>' : ' · 103선에 공급 중') : '');
+    }
+    case 'siv': return s.fault.has(e.id) ? '<b class="r">고장 — 출력 없음</b>' : s.siv[e.id] ? '<b class="g">가동</b> → DC 100V (191선) · AC 3상 440V' : '정지 (기동 전)';
+    case 'vm': { const v = nodeV(s, e.a); return v >= 0.5 ? `지시 <b class="${v > 95 ? 'g' : ''}">DC ${v.toFixed(0)}V</b>` : '지시 0V'; }
     default: return s.lit.has(e) ? '가압' : '무가압';
   }
 }
@@ -836,13 +943,14 @@ function liveHtml(s) {
   if (!POP) return '';
   if (POP.t === 'w') {
     const e = s.M.E[POP.k], va = nodeV(s, e.a), vb = nodeV(s, e.b), v = Math.max(va, vb), flow = s.cur.has(e) && shownEdge(s, e) === 1;
+    if (e.ln === 'ac') return row('전압', v >= 0.5 ? '<b class="v">AC 3상 440 V</b>' : '<b class="v0">0 V</b>') + row('상태', v >= 0.5 ? '가압 (SIV 출력)' : '무가압');
     return row('전압', fV(v) + ' <span class="tiny dim">(100선 기준)</span>') + row('상태', v >= 0.5 ? (flow ? '가압 · <b class="g">전류 흐름</b>' : '가압 (전류는 흐르지 않음)') : '무가압');
   }
   if (POP.t === 'e') {
     const e = s.M.E[POP.k];
     if (e.k === 'bat') return row('지금', stateTxt(s, e)) + row('단자 전압', fV(s.supply || s.batV ? s.batV : 0));
     const va = nodeV(s, e.a), vb = nodeV(s, e.b), hi = Math.max(va, vb), lo = Math.min(va, vb);
-    const load = /^(coil|lamp|mot|res)$/.test(e.k);
+    const load = /^(coil|lamp|mot|res|vm)$/.test(e.k);
     const vr = load ? row('양단 전압', fV(hi - lo) + (hi >= 0.5 ? ` <span class="tiny dim">(${hi.toFixed(1)} → ${lo.toFixed(1)} V)</span>` : ''))
       : row('양쪽 전압', `${fV(hi)} / ${fV(lo)}` + (hi - lo >= 0.5 ? ' <span class="tiny dim">→ 전압 차 있음 (열려 있음)</span>' : ''));
     return row('지금', stateTxt(s, e)) + vr;
@@ -899,8 +1007,8 @@ function wireName(M, e) {
 function showWire(s, i, x, y) {
   const e = s.M.E[i]; if (!e) return;
   POP = { t: 'w', k: i, key: s.key };
-  const nm = wireName(s.M, e);
-  openPop(s, `<div class="ap-h"><b>${LNAME[nm] || (nm + '선')}</b><em>전선</em></div><p class="ap-d">누른 선의 전압이 실시간으로 바뀝니다. 축전지 전압은 DC 84V(또는 92.5V)이고, 접점 · 스위치가 열리면 그 뒤로는 0 V가 됩니다.</p>`, x, y);
+  const nm = e.ln === 'ac' ? 'AC 3상 440V선 (SIV 출력)' : wireName(s.M, e);
+  openPop(s, `<div class="ap-h"><b>${LNAME[nm] || (/^\d/.test(nm) ? nm + '선' : nm)}</b><em>전선</em></div><p class="ap-d">${e.ln === 'ac' ? 'SIV가 만든 AC 3상 440V가 지나가는 선(3가닥). 연장급전 때는 ESK로 이웃 구간에 공급됩니다.' : '누른 선의 전압이 실시간으로 바뀝니다. 축전지 전압은 DC 84V(또는 92.5V), 기동 후 SIV 출력은 DC 100V이고, 접점 · 스위치가 열리면 그 뒤로는 0 V가 됩니다.'}</p>`, x, y);
 }
 function showAir(s, k, x, y) {
   const A = AIRD[k]; if (!A) return;
@@ -915,8 +1023,8 @@ const AIRD = {
   p1: ['제1공기통 계통', '공기관', '제1공기통 → ACMG 실린더 · 역지밸브 → 감압밸브로 가는 관. 제1공기통과 같은 압력입니다.', s => row('압력', fP(s.P1)) + row('상태', flowTxt(s.rise && (s.rise.p1 || s.rise.p2)))],
   p2: ['감압 후 계통 (5㎏/㎠)', '공기관', '감압밸브 → 제2공기통 → 옥상 기기(ADCg · MCB · EGS · Pan) · EGSV · PanV · L1 · L2 · L3. 감압밸브가 5㎏/㎠로 맞춥니다.', s => row('압력', fP(s.P2)) + row('상태', flowTxt(s.rise && s.rise.p2))],
   mr: ['MR관 (주공기관)', '공기관', 'TC · T1차 CM이 만든 공기(9㎏/㎠). MCB 투입 후 ACM이 멈추면 MR관 → 역지밸브 → 제1공기통 → 감압밸브(5) → 제2공기통 → 각종 기기 순서로 공급됩니다.', s => row('압력', fP(s.MR)) + row('CM', s.R.MCBR2 && s.R.MCBR2.on ? '<b class="g">가동 (MCB 투입)</b>' : '정지 (MCB 투입 전)')],
-  t1: ['제1공기통', '공기통', 'ACM 또는 MR관에서 온 공기를 모읍니다. 이 압력으로 ACMG가 ACM을 구동(6.5 이하) · 정지(7.5 이상)시킵니다.', s => row('압력', fP(s.P1)) + row('ACMG', s.acmgClosed ? '회로 연결 → ACM 구동 가능' : '회로 차단 → ACM 정지')],
-  t2: ['제2공기통', '공기통', '감압밸브에서 5㎏/㎠로 낮춘 공기를 모아 M\u2032차 Pan · MCB · ADCg · EGS · L1 · L2 · L3에 공급합니다.', s => row('압력', fP(s.P2)) + row('기기 동작', s.P2 >= 4.5 ? '<b class="g">가능</b>' : '압력 부족')],
+  t1: ['제1공기통', '공기통', 'ACM 또는 MR관에서 온 공기를 모읍니다. 이 압력으로 ACMG가 ACM을 구동(6.5 이하) · 정지(7.5 이상)시킵니다. 누설과 제2공기통 보충으로 압력이 서서히 내려가고, 6.5㎏/㎠ 이하가 되면 ACMK 자기유지 회로로 ACM이 다시 돌아 채웁니다.', s => row('압력', fP(s.P1)) + row('ACMG', s.acmgClosed ? '회로 연결 → ACM 구동 가능' : '회로 차단 → ACM 정지') + row('변화', s.rise && s.rise.p1 ? '<b class="g">채워지는 중</b>' : s.leak1 ? '서서히 빠지는 중 (누설 · 제2공기통 보충)' : '그대로')],
+  t2: ['제2공기통', '공기통', '감압밸브에서 5㎏/㎠로 낮춘 공기를 모아 M\u2032차 Pan · MCB · ADCg · EGS · L1 · L2 · L3에 공급합니다. 쓰거나 새면 감압밸브가 제1공기통 공기로 다시 5㎏/㎠까지 채웁니다.', s => row('압력', fP(s.P2)) + row('기기 동작', s.P2 >= 4.5 ? '<b class="g">가능</b>' : '압력 부족') + row('변화', s.rise && s.rise.p2 ? '<b class="g">채워지는 중 (감압밸브 열림)</b>' : s.leak2 ? '서서히 빠지는 중 (누설 · 기기 사용)' : '그대로')],
   cvA: ['역지밸브 (ACM 출구)', '역지밸브', 'ACM → 제1공기통 한 방향으로만 공기를 보냅니다. ACM이 멈추면 제1공기통 공기가 거꾸로 새지 않게 막습니다.', s => row('ACM 쪽', fP(pC(s))) + row('제1공기통 쪽', fP(s.P1)) + row('밸브', acmRun(s) ? '<b class="g">열림 (공기 통과)</b>' : '닫힘')],
   cvB: ['역지밸브 (제1공기통 → 감압밸브)', '역지밸브', '제1공기통 → 감압밸브 한 방향으로만 보냅니다.', s => row('들어오는 쪽', fP(s.P1)) + row('나가는 쪽', fP(Math.min(s.P1, Math.max(s.P2, s.P1)))) + row('밸브', s.rise && s.rise.p2 ? '<b class="g">열림 (공기 통과)</b>' : '닫힘 (압력 같음)')],
   cvM: ['역지밸브 (MR관 → 제1공기통)', '역지밸브', 'MR관 공기는 제1공기통 쪽으로만 들어갑니다. 그래서 ACM에서 압축한 공기는 M\u2032차에서만 쓰입니다 (교재 2.2 (5)).', s => row('MR 쪽', fP(s.MR)) + row('제1공기통 쪽', fP(s.P1)) + row('밸브', s.MR > s.P1 + 0.01 ? '<b class="g">열림 (MR → 제1공기통)</b>' : '닫힘')],
@@ -943,7 +1051,7 @@ if (!document.getElementById('ckcss')) {
 }
 
 /* ---------- 장면 · 목차 ---------- */
-['22', '24', '29'].forEach(fk => { SC['ck' + fk] = { cams: { full: [800, 380, 1600] }, sigx: S => V(S, 'ck' + fk), build: S => render(fk, V(S, 'ck' + fk)) }; });
+['22', '23', '24', '29'].forEach(fk => { SC['ck' + fk] = { cams: { full: [800, 380, 1600] }, sigx: S => V(S, 'ck' + fk), build: S => render(fk, V(S, 'ck' + fk)) }; });
 const SET = (fk, sk, c) => { const o = { ['ck' + fk]: sk }; Object.defineProperty(o, 'ckc', { enumerable: true, get: () => `${fk}:${sk}|${c}|${Math.random().toString(36).slice(2, 7)}` }); return o; };
 TABS.splice(TABS.findIndex(t => t.id === 'car') + 1, 0, { id: 'ckt', code: 'CKT', name: '회로도' });
 TOPICS.push(
@@ -955,6 +1063,15 @@ TOPICS.push(
       { at: [700, 600], set: SET('22', 'ok', 'pan:x:1'), cap: "기동 완료로 Pan 상승 → <b>M'차 PanR(a)</b> 닫힘 → <b>101a → PanR(a) → 101b → Dd → BatKN2 → BatK</b> (자기유지 길)", dur: 8000, focus: [] },
       { at: [700, 600], set: SET('22', 'ok', 'bk:S2F:0'), cap: '제동 핸들을 취거해도 104선만 끊기고 <b>PanR(a)로 BatK 여자 유지 → 103선 가압 유지</b>', dur: 8000, focus: [] },
       { at: [700, 600], set: SET('22', 'ok', 'none'), cap: '직접 해 보세요: 그림의 <b>S2 · 차단기 · LGS · PanR</b>을 누르면 동작해요. 아래 <b>상황</b> 버튼으로 고장을 골라요.', dur: 7000, focus: [] },
+    ] },
+  { id: 'ck23', tab: 'ckt', ic: 'SIV', name: '기동 완료 후 103선 전원 공급 (그림 2-23)', scene: 'ck23', ctl: ['ov_ck23', 'ov_ckspd', 'ov_ckrst'], pins: [], no3d: true,
+    steps: [
+      { at: [640, 430], set: SET('23', 'ok', 'reset'), cap: '기동 전: <b>Bat → BatK 접점 → BatN2 → 103선</b>. 축전지 전압계는 <b>DC 84V</b>(또는 92.5V). 103선 가압은 그림 2-22에서 만든 상태예요.', dur: 7000, focus: [] },
+      { at: [640, 430], set: SET('23', 'ok', 'siv:all:1'), cap: '기동 완료 → SIV가 <b>AC 3상 440V와 DC 100V</b> 출력. <b>SIV → 191선 → BCN → 103선</b> (전 · 후부 TC, T1)', dur: 8000, focus: [] },
+      { at: [640, 430], set: SET('23', 'ok', 'none'), cap: '103선 DC 100V는 <b>제어 전원</b>으로 쓰고 <b>축전지도 충전</b>해요 (103선 → BatN2 → BatK → Bat). 전압계는 <b>DC 100V</b> 현시', dur: 8000, focus: [] },
+      { at: [640, 430], set: SET('23', 'sivt', 'none'), cap: 'T1차 SIV 고장: 103선은 <b>편성 관통</b>이라 전 · 후부 TC SIV가 계속 DC 100V 공급. T1 구간 AC 440V만 끊김', dur: 7000, focus: [] },
+      { at: [640, 430], set: SET('23', 'sivt', 'rel:ESK1:1'), cap: '연장급전 취급으로 <b>ESK 투입</b> → 이웃 SIV의 <b>AC 440V</b>를 고장 난 구간까지 공급', dur: 7000, focus: [] },
+      { at: [640, 430], set: SET('23', 'ok', 'none'), cap: '직접 해 보세요: 그림의 <b>SIV · BCN · VN · BatN2 · ESK · LGS</b>를 누르면 동작해요. 선을 누르면 전압이 보여요.', dur: 7000, focus: [] },
     ] },
   { id: 'ck24', tab: 'ckt', ic: 'SEL', name: '운전실 선택 회로 (그림 2-24)', scene: 'ck24', ctl: ['ov_ck24', 'ov_ckspd', 'ov_ckrst'], pins: [], no3d: true,
     steps: [
@@ -970,7 +1087,8 @@ TOPICS.push(
       { at: [1300, 300], set: SET('29', 'ok', 'pb:ACMCS_T:2.4'), cap: '전부 운전실 ACMCS → <b>103 → HCRN → 111선 → ACMKN → 111a → Dd12 → MCBR2(b) → ACMK</b> 여자, ACMLp 점등', dur: 7000, focus: [] },
       { at: [1300, 300], set: SET('29', 'ok', 'none'), cap: 'ACMK 접점 → <b>103 → ACMN → 111b → ACMG → ACMK → 111c → ACM</b> 구동. 손을 떼도 <b>Dd10 → 111d → ACMK(a) → 111e</b>로 자기유지', dur: 7000, focus: [] },
       { at: [1300, 300], set: SET('29', 'ok', 'none'), cap: '공기: <b>ACM → 역지밸브 → 제1공기통 → 역지밸브 → 감압밸브(5) → 제2공기통 → Pan · MCB · ADCg · EGS · L1 · L2 · L3</b>', dur: 8000, focus: [] },
-      { at: [1300, 300], set: SET('29', 'ok', 'none'), cap: '<b>7.5㎏/㎠ 이상 → ACMG가 111b · 111c 차단</b> → ACM 정지 · ACMLp 소등 (ACMK는 자기유지). 6.5 이하가 되면 다시 구동', dur: 9000, focus: [] },
+      { at: [1300, 300], set: SET('29', 'ok', 'none'), cap: '<b>7.5㎏/㎠ 이상 → ACMG가 111b · 111c 차단</b> → ACM 정지 · ACMLp 소등 (ACMK는 자기유지)', dur: 8000, focus: [] },
+      { at: [1300, 300], set: SET('29', 'ok', 'none'), cap: '공기통 공기가 <b>서서히 빠지다가</b> 제1공기통이 <b>6.5㎏/㎠ 이하</b>가 되면 ACMG 연결 → <b>ACMK 자기유지</b>(Dd10 → 111d → ACMK(a))로 ACM이 <b>다시 구동</b>해 채워요', dur: 30000, focus: [] },
       { at: [1300, 300], set: SET('29', 'ok', 'mcb:x:1'), cap: '<b>MCB 투입 → MCBR2(b) 열림 → ACMK 무여자</b>. 이후 공기는 <b>CM → MR(9) → 역지밸브 → 제1공기통 → 감압밸브(5)</b>', dur: 8000, focus: [] },
     ] },
 );
