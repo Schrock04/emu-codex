@@ -160,6 +160,24 @@ const t = { id: 'atcspec', tab: 'sig', ic: 'ATC', name: 'ATC 주요 제원 · �
     { set: { atcv: 'trk' }, cap: '궤도회로 주파수: <b>F1 1590 · F2 2670 · F3 3870 · F4 5190Hz</b>.', focus: [] },
     { set: { atcv: 'name' }, cap: 'ATC 기기 및 계전기 명칭: <b>ADU · ACK · ATC · ATCN · ATCPSN · ATCEBR · BA · SC · SS · US · VZ</b>.', focus: [] },
   ] };
-const i = TOPICS.findIndex(x => x.id === 'cka36');
-if (i >= 0) TOPICS.splice(i, 0, t); else TOPICS.push(t);
+
+/* ---------- ATC를 ATS 회로도처럼 한 토픽으로 묶기 ---------- */
+const FIGS = [['spec', '제원 · 명칭 (7.3.1)', 'atcspec'], ['a36', 'Pick Up Coil (그림 7-36)', 'cka36'], ['a40', '운전 조건 (그림 7-40)', 'cka40'], ['a41', '전원 공급 (그림 7-41)', 'cka41'], ['a42', 'US 여자회로 (그림 7-42)', 'cka42']];
+const subOf = S => (FIGS.find(f => f[0] === (S.atcfig || 'spec')) || FIGS[0])[2];
+OVCTL.atcfig = { scene: 'atc', label: '그림', def: 'spec', rebuild: true, opts: FIGS.map(f => [f[0], f[1]]) };
+['atcv', 'atcc', 'cka36', 'cka40', 'cka41', 'cka42'].forEach(k => { if (OVCTL[k]) OVCTL[k].scene = 'atc'; });
+SC.atc = { cams: { full: [800, 380, 1600] }, sigx: S => subOf(S) + '|' + SC[subOf(S)].sigx(S), build: S => SC[subOf(S)].build(S) };
+const old = [t, ...['cka36', 'cka40', 'cka41', 'cka42'].map(id => TOPICS.find(x => x.id === id))].filter(Boolean);
+const steps = [];
+old.forEach((o, n) => o.steps.forEach(st => {
+  const set = { atcfig: FIGS[n][0] };
+  if (st.set) Object.defineProperties(set, Object.getOwnPropertyDescriptors(st.set));
+  steps.push(Object.assign({}, st, { set, cap: (st === o.steps[0] ? '<b>[' + FIGS[n][1] + ']</b> ' : '') + st.cap }));
+}));
+for (let i = TOPICS.length - 1; i >= 0; i--) if (['cka36', 'cka40', 'cka41', 'cka42', 'atcspec'].includes(TOPICS[i].id)) TOPICS.splice(i, 1);
+const atc = { id: 'atc', tab: 'sig', ic: 'ATC', name: 'ATC 장치 (제원 · 그림 7-36 ~ 7-42)', scene: 'atc', pins: [], no3d: true,
+  get ctl() { const S = window.__S || {}; return (S.atcfig || 'spec') === 'spec' ? ['ov_atcfig', 'ov_atcv', 'ov_atcc'] : ['ov_atcfig', 'ov_' + subOf(S), 'ov_ckspd', 'ov_ckrst']; },
+  steps };
+const j = TOPICS.findIndex(x => x.id === 'atsfig');
+TOPICS.splice(j >= 0 ? j + 1 : TOPICS.length, 0, atc);
 })();

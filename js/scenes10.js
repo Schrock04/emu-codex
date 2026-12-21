@@ -27,7 +27,7 @@ OVCTL.ckrst.live = (v, S) => { if (SIM) { initSim(SIM.fk, SIM.sk, document.getEl
 const V = (S, k) => S[k] || OVCTL[k].def;
 
 /* ---------- 색 · 크기 ---------- */
-const COL = { '1': '#5aa9ff', '1d': '#5aa9ff', '1e': '#5aa9ff', '1b': '#ffcf5a', '7': '#ffa64d', '7a': '#ffa64d', '8': '#5aa9ff', '8a': '#5aa9ff', '2': '#8a939b', '2b': '#8a939b', '9': '#b08cff', '9j': '#b08cff', '9m': '#b08cff', '108': '#b08cff', '109': '#ffa64d', '100d4': '#e08a8a', '100a': '#e08a8a', '100b2': '#e08a8a', '100b3': '#e08a8a', '100': '#e08a8a', '126': '#5aa9ff', '126a': '#5aa9ff', '127': '#ffa64d', '127a': '#ffa64d', hv: '#ff5a5a', sec: '#ffa64d', rect: '#ffcf5a', g: '#e08a8a', ac: '#8c7bff', '191': '#ff5a5a', '103': '#ff5a5a', '102': '#ffcf5a', '104': '#5aa9ff', '106': '#b08cff', '111': '#5aa9ff', '105': '#ffa64d', y: '#ffcf5a', r: '#ff5a5a', b: '#5aa9ff', p: '#b08cff', o: '#ffa64d', g: '#5fd38d' };
+const COL = { '1': '#5aa9ff', '1d': '#5aa9ff', '1e': '#5aa9ff', '1b': '#ffcf5a', '7': '#ffa64d', '7a': '#ffa64d', '8': '#5aa9ff', '8a': '#5aa9ff', '2': '#8a939b', '2b': '#8a939b', '9': '#b08cff', '9j': '#b08cff', '9m': '#b08cff', '130': '#ff5a5a', '108': '#b08cff', '109': '#ffa64d', '100d4': '#e08a8a', '100a': '#e08a8a', '100b2': '#e08a8a', '100b3': '#e08a8a', '100': '#e08a8a', '126': '#5aa9ff', '126a': '#5aa9ff', '127': '#ffa64d', '127a': '#ffa64d', hv: '#ff5a5a', sec: '#ffa64d', rect: '#ffcf5a', g: '#e08a8a', ac: '#8c7bff', '191': '#ff5a5a', '103': '#ff5a5a', '102': '#ffcf5a', '104': '#5aa9ff', '106': '#b08cff', '111': '#5aa9ff', '105': '#ffa64d', y: '#ffcf5a', r: '#ff5a5a', b: '#5aa9ff', p: '#b08cff', o: '#ffa64d', g: '#5fd38d' };
 const DIM = '#3b4249', INK = '#c9d1d9', GRN = '#5fd38d', RED = '#ff4d4d', YEL = '#ffcf5a';
 const SPEED = 300;            // 전기가 퍼지는 빠르기 (그림 px / 초, 1배)
 const HOLD = 0.35;            // 코일에 전기가 닿은 뒤 여자까지
@@ -666,7 +666,7 @@ FIGS['43'] = {
     [330, 750, 1170].forEach(x => M.deco += dashV(x, 30, 690));
     [['TC', 170], ['M\u2032 ①', 545], ['M\u2032 ②', 965], ['M\u2032 ③', 1385]].forEach(([t, x]) => M.deco += tx(x, 40, t, 'lbl b', 'middle'));
     M.src.push(nd(M, [30, 70]));
-    const xs103 = [30, 'J330']; [340, 760, 1180].forEach(o => xs103.push(o + 40, o + 230, o + 330)); xs103.splice(5, 0, 'J750'); xs103.splice(9, 0, 'J1170'); xs103.push(1580);
+    const xs103 = [30, 'J330']; [340, 760, 1180].forEach(o => xs103.push(o + 40, o + 170, o + 290)); xs103.splice(5, 0, 'J750'); xs103.splice(9, 0, 'J1170'); xs103.push(1580);
     bus(M, '103', 70, xs103);
     bus(M, '127', 520, [240, 'J330', 380, 'J750', 800, 'J1170', 1220, 1580]);
     bus(M, '126', 570, [240, 'J330', 470, 'J750', 890, 'J1170', 1310, 1580]);
@@ -682,11 +682,11 @@ FIGS['43'] = {
     Cp(M, 'c', 'HCR3a', [70, 600], [70, 660], { ln: '100', rel: 'HCR3', nc: 'a', lab: 'HCR3', click: 'HCR3', dk: 'HCR3c' }); GND(M, [70, 660]);
     // ---- M′ 세 량 ----
     [[340, 1], [760, 2], [1180, 3]].forEach(([o, k]) => {
-      const X = d => o + d, a = X(230), d = X(330);
+      const X = d => o + d, a = X(170), d = X(290);
       M.deco += tx(X(50), 64, '103') + tx(X(50), 514, '127') + tx(X(140), 564, '126');
       Cp(M, 'nfb', 'PLPN_' + k, [X(40), 70], [X(40), 170], { at: 120, lab: 'PLPN', click: 1, dk: 'PLPN', rot: 1 });
-      W(M, [X(40), 170], [X(40), 190], '103');
-      W(M, [X(40), 190], [X(130), 210], '103', [[X(130), 190]]);
+      W(M, [X(40), 170], [X(40), 190], '130');
+      W(M, [X(40), 190], [X(130), 210], '130', [[X(130), 190]]); M.deco += tx(X(80), 184, '130');
       Cp(M, 'c', 'ACVRTRa_' + k, [X(40), 190], [X(40), 290], { rel: 'ACVRTR_' + k, nc: 'a', lab: 'ACVRTR', dk: 'ACVRTRc', rot: 1 });
       W(M, [X(40), 290], [X(40), 520], '127');
       Cp(M, 'c', 'DCVRTRa_' + k, [X(130), 210], [X(130), 290], { rel: 'DCVRTR_' + k, nc: 'a', lab: 'DCVRTR', dk: 'DCVRTRc', rot: 1 });
@@ -697,22 +697,30 @@ FIGS['43'] = {
       Cp(M, 'c', 'ACVRa_' + k, [a, 180], [a, 240], { ln: '9', rel: 'ACVR_' + k, nc: 'a', lab: 'ACVR', dk: 'ACVRa43', rot: 1 });
       W(M, [a, 240], [a, 260], '9j');
       Cp(M, 'coil', 'ACVRTRc_' + k, [a, 260], [a, 340], { ln: '9j', rel: 'ACVRTR_' + k, lab: 'ACVRTR', dk: 'ACVRTR', rot: 1 });
-      W(M, [a, 340], [a, 380], '100b2');
-      W(M, [a, 260], [a + 45, 260], '9j');
-      Cp(M, 'res', 'ReA_' + k, [a + 45, 260], [a + 45, 300], { ln: '9j', lab: 'Re', dk: 'Re', rot: 1 });
-      Cp(M, 'cap', 'CA_' + k, [a + 45, 300], [a + 45, 340], { ln: '9j', lab: 'C', dk: 'C43', rot: 1 });
-      W(M, [a + 45, 340], [a + 45, 380], '100b2');
+      W(M, [a, 340], [a, 390], '100b2');
+      // 그림 2-42: ACVRTR 코일 ∥ (Re – Re) ∥ (Re – C)
+      W(M, [a, 260], [a + 45, 260], '9j'); W(M, [a + 45, 260], [a + 90, 260], '9j');
+      Cp(M, 'res', 'ReA1_' + k, [a + 45, 260], [a + 45, 300], { ln: '9j', lab: 'Re', dk: 'Re', rot: 1 });
+      Cp(M, 'res', 'ReA2_' + k, [a + 45, 300], [a + 45, 340], { ln: '9j', lab: 'Re', dk: 'Re', rot: 1 });
+      Cp(M, 'res', 'ReA3_' + k, [a + 90, 260], [a + 90, 300], { ln: '9j', lab: 'Re', dk: 'Re', rot: 1 });
+      Cp(M, 'cap', 'CA_' + k, [a + 90, 300], [a + 90, 340], { ln: '9j', lab: 'C', dk: 'C43', rot: 1 });
+      W(M, [a + 45, 340], [a + 45, 390], '100b2'); W(M, [a + 90, 340], [a + 90, 390], '100b2');
       Cp(M, 'nfb', 'MCBN2_' + k, [d, 70], [d, 160], { at: 115, ln: '9m', lab: 'MCBN2', click: 1, dk: 'MCBN2N', rot: 1 });
       W(M, [d, 160], [d, 180], '9m');
       Cp(M, 'c', 'DCVRa_' + k, [d, 180], [d, 240], { ln: '9m', rel: 'DCVR_' + k, nc: 'a', lab: 'DCVR', dk: 'DCVRa43', rot: 1 });
       Cp(M, 'res', 'ReD_' + k, [d, 240], [d, 290], { ln: '9m', lab: 'Re', dk: 'Re', rot: 1 });
-      Cp(M, 'coil', 'DCVRTRc_' + k, [d, 290], [d, 360], { ln: '9m', rel: 'DCVRTR_' + k, lab: 'DCVRTR', dk: 'DCVRTR', rot: 1 });
-      W(M, [d, 360], [d, 380], '100b2');
-      W(M, [d, 290], [d + 45, 290], '9m');
-      Cp(M, 'cap', 'CD_' + k, [d + 45, 290], [d + 45, 360], { ln: '9m', lab: 'C', dk: 'C43', rot: 1 });
-      W(M, [d + 45, 360], [d + 45, 380], '100b2');
-      W(M, [a, 380], [a + 45, 380], '100b2'); W(M, [a + 45, 380], [d, 380], '100b2'); W(M, [d, 380], [d + 45, 380], '100b2'); W(M, [d + 45, 380], [d + 45, 400], '100b2'); GND(M, [d + 45, 400]);
-      M.deco += tx(a + 6, 174, '9') + tx(a + 6, 254, '9j') + tx(d + 6, 174, '9m') + tx(a + 52, 396, '100b2');
+      // 그림 2-42: DCVRTR 코일 ∥ (DCVRTR(a) – Re) ∥ C
+      Cp(M, 'coil', 'DCVRTRc_' + k, [d, 290], [d, 370], { ln: '9m', rel: 'DCVRTR_' + k, lab: 'DCVRTR', dk: 'DCVRTR', rot: 1 });
+      W(M, [d, 370], [d, 390], '100b2');
+      W(M, [d, 290], [d + 45, 290], '9m'); W(M, [d + 45, 290], [d + 90, 290], '9m');
+      Cp(M, 'c', 'DCVRTRs_' + k, [d + 45, 290], [d + 45, 330], { ln: '9m', rel: 'DCVRTR_' + k, nc: 'a', lab: '', dk: 'DCVRTRs', rot: 1 });
+      M.deco += `<path d="M${d + 12} 330 H${d + 30}" style="stroke:#8a939b;stroke-width:1.1;stroke-dasharray:2 3"/>`;
+      Cp(M, 'res', 'ReD2_' + k, [d + 45, 330], [d + 45, 370], { ln: '9m', lab: 'Re', dk: 'Re', rot: 1 });
+      Cp(M, 'cap', 'CD_' + k, [d + 90, 290], [d + 90, 370], { ln: '9m', lab: 'C', dk: 'C43', rot: 1 });
+      W(M, [d + 45, 370], [d + 45, 390], '100b2'); W(M, [d + 90, 370], [d + 90, 390], '100b2');
+      W(M, [a, 390], [a + 45, 390], '100b2'); W(M, [a + 45, 390], [a + 90, 390], '100b2'); W(M, [a + 90, 390], [d, 390], '100b2');
+      W(M, [d, 390], [d + 45, 390], '100b2'); W(M, [d + 45, 390], [d + 90, 390], '100b2'); W(M, [d + 90, 390], [d + 90, 410], '100b2'); GND(M, [d + 90, 410]);
+      M.deco += tx(a + 6, 174, '9') + tx(a + 6, 254, '9j') + tx(d + 6, 174, '9m') + tx(a + 96, 406, '100b2');
     });
     LNALL(M);
   },
@@ -1872,8 +1880,9 @@ Object.assign(DESC, {
   DCVRa43: ['직류전압계전기 연동 DCVR(a)', 'DC Voltage Relay', '직류 구간에서 Pan이 올라가면 DCVR 여자(그림 2-41) → 닫힘 → Re → DCVRTR 여자, 콘덴서 C 충전.'],
   ACVRTR: ['교류전압 시한계전기', 'AC Voltage Time Relay', '9선 → ACVR(a) → ACVRTR → 100b2. ACVR이 무여자돼도 콘덴서에 충전된 전기로 일정 시간 여자 유지. 연동은 AC등 회로와 MCB 제어회로에 써요.'],
   DCVRTR: ['직류전압 시한계전기', 'DC Voltage Time Relay', '9m선 → DCVR(a) → Re → DCVRTR → 100b2. DCVR이 무여자돼도 콘덴서에 충전된 전기로 일정 시간 여자 유지. 연동은 DC등 회로와 MCB 제어회로에 써요.'],
-  ACVRTRc: ['교류전압 시한계전기 연동 ACVRTR(a)', 'AC Voltage Time Relay', '닫히면 103선 → PLPN → ACVRTR(a) → 127선 → TC차 127선 → Dd → 127a선 → AC등 → HCR3(a) → 접지.'],
-  DCVRTRc: ['직류전압 시한계전기 연동 DCVRTR(a)', 'DC Voltage Time Relay', '닫히면 103선 → PLPN → DCVRTR(a) → 126선 → TC차 126선 → Dd → 126a선 → DC등 → HCR3(a) → 접지.'],
+  ACVRTRc: ['교류전압 시한계전기 연동 ACVRTR(a)', 'AC Voltage Time Relay', '닫히면 103선 → PLPN → 130선 → ACVRTR(a) → 127선 → TC차 127선 → Dd → 127a선 → AC등(ACV) → HCR3(a) → 100선. MCB 투입 회로(MCBR1)에도 쓰여요: AC 구간 ACVRTR(a), DC 구간 ACVRTR(b).'],
+  DCVRTRc: ['직류전압 시한계전기 연동 DCVRTR(a)', 'DC Voltage Time Relay', '닫히면 103선 → PLPN → 130선 → DCVRTR(a) → 126선 → TC차 126선 → Dd → 126a선 → DC등(DCV) → HCR3(a) → 100선. MCB 투입 회로(MCBR1)에도 쓰여요: DC 구간 DCVRTR(a), AC 구간 DCVRTR(b).'],
+  DCVRTRs: ['DCVRTR(a) (코일과 병렬)', 'DC Voltage Time Relay 연동', '그림 2-42에서 DCVRTR 코일과 병렬로 DCVRTR(a) – Re가 그려져 있어요. DCVRTR이 여자되면 이 접점이 닫혀 Re가 코일과 병렬로 들어가요. 교재 본문에 따로 풀이는 없어요.'],
   C43: ['콘덴서', 'Capacitor', '시한계전기 쪽에 충전해 두었다가, ACVR · DCVR이 무여자되면 일정 시간 시한계전기를 여자 상태로 유지시킵니다. 화면에서는 2.5초쯤 유지.'],
   ACVLp: ['AC등 (전차선 전원 표시등)', 'AC Voltage Lamp', '교류 구간에서 Pan이 올라가면 전부 운전실에 점등 → 전차선 급전 상태와 Pan 상승 여부를 확인.'],
   DCVLp: ['DC등 (전차선 전원 표시등)', 'DC Voltage Lamp', '직류 구간에서 Pan이 올라가면 전부 운전실에 점등. 순서: ① 전차선 DC 1,500V → DCVR 여자 ② 103선 → DCVR(a) → DCVRTR 여자 ③ 103선 → DCVRTR(a) → DC등.'],
@@ -2021,7 +2030,7 @@ function showPop(s, i, x, y) {
   POP = { t: 'e', k: i, key: s.key };
   openPop(s, `<div class="ap-h"><b>${e.lab}</b><em>${KIND[e.k] || ''}</em></div><div class="ap-n">${D[0]}${D[1] ? ' · ' + D[1] : ''}</div><p class="ap-d">${D[2]}</p>` + (e.click ? row('조작', '그림에서 이 기기를 눌러 바꿀 수 있어요.') : ''), x, y);
 }
-const LNAME = { '1': '1선 (MCB 제어)', '1b': '1b선 (MCBHR(C))', '1d': '1d선', '1e': '1e선', '2': '2선', '2b': '2b선', '7': '7선 (AC 측 선택)', '7a': '7a선', '7b': '7b선', '8': '8선 (DC 측 선택)', '8a': '8a선', '8b': '8b선', '9': '9선 (ACVRTR)', '9j': '9j선 (ACVR(a) 뒤 · ACVRTR)', '9m': '9m선 (DCVRTR)', '108': '108선 (Pan 상승 · PanR(C))', '109': '109선 (Pan 하강 · PanR(O))', '100d4': '100d4선 (귀선)', '100a': '100a선 (귀선)', '100b2': '100b2선 (귀선)', '100b3': '100b3선 (귀선)', '126': '126선 (DC등)', '126a': '126a선', '127': '127선 (AC등)', '127a': '127a선', '100': '100선 (귀선 · −)', '101': '101선 (축전지)', '102': '102선 (축전지 상시 가압)', '103': '103선 (제어 전원)', '104': '104선 (BatK 여자)', '105': '105a선', '106': '106선 (후부 TCR 여자)', '111': '111선 (ACM 제어)' };
+const LNAME = { '1': '1선 (MCB 제어)', '1b': '1b선 (MCBHR(C))', '1d': '1d선', '1e': '1e선', '2': '2선', '2b': '2b선', '7': '7선 (AC 측 선택)', '7a': '7a선', '7b': '7b선', '8': '8선 (DC 측 선택)', '8a': '8a선', '8b': '8b선', '9': '9선 (ACVRTR)', '9j': '9j선 (ACVR(a) 뒤 · ACVRTR)', '9m': '9m선 (DCVRTR)', '130': '130선 (PLPN 뒤 · 표시등 전원, 5장 그림 5-16)', '108': '108선 (Pan 상승 · PanR(C))', '109': '109선 (Pan 하강 · PanR(O))', '100d4': '100d4선 (귀선)', '100a': '100a선 (귀선)', '100b2': '100b2선 (귀선)', '100b3': '100b3선 (귀선)', '126': '126선 (DC등)', '126a': '126a선', '127': '127선 (AC등)', '127a': '127a선', '100': '100선 (귀선 · −)', '101': '101선 (축전지)', '102': '102선 (축전지 상시 가압)', '103': '103선 (제어 전원)', '104': '104선 (BatK 여자)', '105': '105a선', '106': '106선 (후부 TCR 여자)', '111': '111선 (ACM 제어)' };
 Object.assign(LNAME, { B32: 'B32 (ATC 전원 DC 32V)', N32: 'N32 (ATC 전원 −)', B15: 'B15 (DC 15V)' });
 // 선 이름: 선끼리만 이어진 묶음마다 가장 가까운 선 번호 글자(교재 표기)를 붙임
 function wireName(M, e) {
@@ -2202,22 +2211,26 @@ TOPICS.push(
     ] },
   { id: 'ck41', tab: 'ckt', ic: 'PT', name: 'PT 동작 회로 DC · AC (그림 2-41)', scene: 'ck41', ctl: ['ov_ck41', 'ov_ckspd', 'ov_ckrst'], pins: [], no3d: true,
     steps: [
-      { at: [1350, 470], set: SET('41', 'dcdn', 'reset'), cap: 'M\u2032차 옥상 PT 회로. 1차 코일은 Pan에, 1차 접지 측은 저항(DCVRRe)을 거쳐 500선(고압 접지)에, 2차 코일은 정류기 → ACVR에 연결돼요. 지금은 Pan 하강.', dur: 7000, focus: [] },
+      { at: [1350, 470], set: SET('41', 'dcdn', 'reset'), cap: '<b>PT(계기용 변압기)</b>는 M\u2032차 옥상에 있고, 전차선 급전 중 <b>Pan이 올라가 있는 동안 항상 동작</b>해요. 지금은 Pan 하강.', dur: 7000, focus: [] },
+      { at: [1350, 470], set: SET('41', 'dcdn', 'none'), cap: '<b>1차 코일</b>은 Pan에, 1차 접지 측은 저항기(<b>DCVRRe</b> = 직류전압계전기용 저항기)를 거쳐 <b>500선(고압 접지)</b>, 그 저항기 도중에 <b>DCVR</b>(직류전압계전기). <b>2차 코일</b>은 정류기 · <b>ACVRRe1</b>(교류전압계전기용 저항기)을 거쳐 <b>ACVR</b>(교류전압계전기)에 연결돼요.', dur: 9000, focus: [] },
       { at: [1350, 470], set: SET('41', 'dcdn', 'up:all:1'), cap: '<b>직류 구간</b> Pan 상승 → <b>전차선 DC 1,500V → Pan → PT 1차 → DCVRRe1 → DCVR → 500선</b> → DCVR 여자. 한편 PT 1차 → DCVRRe3 → 500선으로 접지', dur: 9000, focus: [] },
       { at: [1350, 470], set: SET('41', 'dc', 'none'), cap: '직류는 변압이 안 되어 PT 2차에 전압이 없어요 → 정류기 출력 없음 → <b>ACVR 무여자</b>', dur: 7000, focus: [] },
       { at: [1350, 470], set: SET('41', 'acdn', 'up:all:1'), cap: '<b>교류 구간</b> Pan 상승 → <b>전차선 → Pan → PT 1차 (AC 25,000V) → PT 2차 (AC 100V) → 정류기 → ACVRRe1 → ACVR → 100선</b> → ACVR 여자', dur: 9000, focus: [] },
       { at: [1350, 470], set: SET('41', 'ac', 'none'), cap: '교류 구간에서는 DCVR 코일과 병렬인 <b>DCVRC</b>(콘덴서)로 교류가 흘러 <b>DCVR은 여자 안 됨</b> (교재 그림으로 해석)', dur: 8000, focus: [] },
-      { at: [1350, 470], set: SET('41', 'ac', 'cat:x:0'), cap: '전차선이 끊기면 ACVR은 ACVRC 방전으로 <b>잠깐 뒤</b> 무여자 (회로 해석). 직접 해 보세요: 그림의 <b>Pan1 · Pan2</b>를 눌러 올리고 내려요. 선을 누르면 전압이 보여요.', dur: 8000, focus: [] },
+      { at: [1350, 470], set: SET('41', 'ac', 'cat:x:0'), cap: '전차선이 끊기면 ACVR은 ACVRC 방전으로 <b>잠깐 뒤</b> 무여자 (회로 해석).', dur: 7000, focus: [] },
+      { at: [1350, 470], set: SET('41', 'dc', 'none'), cap: '다음 단계: <b>ACVR · DCVR 여자 → 시한계전기 ACVRTR · DCVRTR 여자(그림 2-42) → 운전실 AC등 · DC등 점등(그림 2-43)</b> → MCB 투입 회로 조건. 직접 해 보세요: 그림의 <b>Pan1 · Pan2</b>를 눌러 올리고 내려요. 선을 누르면 전압이 보여요.', dur: 9000, focus: [] },
     ] },
   { id: 'ck43', tab: 'ckt', ic: 'LMP', name: 'DC등 점등 회로 (그림 2-43)', scene: 'ck43', ctl: ['ov_ck43', 'ov_ckspd', 'ov_ckrst'], pins: [], no3d: true,
     steps: [
       { at: [170, 300], set: SET('43', 'dc', 'reset'), cap: '직류 구간 · Pan 하강. 103선 가압, 각 M\u2032차 <b>PLPN · MCBN1 · MCBN2</b> ON. 시한계전기 회로(그림 2-42)를 각 M\u2032차에 함께 그렸어요.', dur: 7000, focus: [] },
       { at: [170, 300], set: SET('43', 'dc', 'up:all:1'), cap: '① Pan 상승 → 전차선 <b>DC 1,500V → 각 M\u2032차 DCVR 여자</b> (그림 2-41)', dur: 6000, focus: [] },
-      { at: [170, 300], set: SET('43', 'dc', 'none'), cap: '② <b>103선 → MCBN2 → 9m → DCVR(a) → Re → DCVRTR</b> 여자 (콘덴서 C 충전)', dur: 6000, focus: [] },
-      { at: [170, 300], set: SET('43', 'dc', 'none'), cap: '③ <b>103선 → PLPN → DCVRTR(a) → 126선 → TC차 126선 → Dd → 126a → DC등 → HCR3(a) → 접지</b> → 전부 운전실 DC등 점등', dur: 8000, focus: [] },
+      { at: [170, 300], set: SET('43', 'dc', 'none'), cap: '② <b>103선 → MCBN2 → 9m선 → DCVR(a) → Re → DCVRTR → 100b2</b> 여자. 동시에 <b>DCVR(a) → Re → C(콘덴서)</b>로 충전 (그림 2-42)', dur: 7000, focus: [] },
+      { at: [170, 300], set: SET('43', 'dc', 'none'), cap: '③ <b>103선 → PLPN → 130선 → DCVRTR(a) → 126선 → TC차 126선 → Dd → 126a선 → DC등(DCV) → HCR3(a) → 100선</b> → 전부 운전실 DC등 점등. HCR3(a)는 전부 운전실만 닫혀 있어 <b>전부 운전실</b>만 켜져요', dur: 9000, focus: [] },
+      { at: [170, 300], set: SET('43', 'dc', 'none'), cap: '그림 2-42 시한계전기 회로: <b>ACVRTR 코일 ∥ (Re – Re) ∥ (Re – C)</b>, <b>DCVRTR 코일 ∥ (DCVRTR(a) – Re) ∥ C</b>. 콘덴서에 충전해 두었다가 ACVR · DCVR이 무여자되면 <b>일정 시한 동안</b> 시한계전기를 여자 상태로 유지해요', dur: 9000, focus: [] },
       { at: [170, 300], set: SET('43', 'dead', 'none'), cap: '잠깐 전원이 끊겨 DCVR이 무여자돼도 <b>DCVRTR은 콘덴서로 일정 시간 여자 유지</b> → DC등이 바로 꺼지지 않아요', dur: 8000, focus: [] },
-      { at: [170, 300], set: SET('43', 'ac', 'up:all:1'), cap: '교류 구간: ACVR 여자 → <b>103 → MCBN1 → 9 → ACVR(a) → 9j → ACVRTR → 100b2</b> 여자 → <b>103 → PLPN → ACVRTR(a) → 127선 → TC차 127선 → Dd → 127a → AC등 → HCR3(a)</b> → AC등 점등', dur: 9000, focus: [] },
-      { at: [170, 300], set: SET('43', 'dc', 'none'), cap: '직접 해 보세요: <b>PLPN · MCBN1 · MCBN2 · HCR3</b>를 눌러요. Pan 상승 · 구간은 아래 <b>상황</b> 버튼으로 골라요.', dur: 7000, focus: [] },
+      { at: [170, 300], set: SET('43', 'ac', 'up:all:1'), cap: '교류 구간: ACVR 여자 → <b>103 → MCBN1 → 9 → ACVR(a) → 9j → ACVRTR → 100b2</b> 여자 → <b>103 → PLPN → 130선 → ACVRTR(a) → 127선 → TC차 127선 → Dd → 127a선 → AC등(ACV) → HCR3(a) → 100선</b> → AC등 점등', dur: 9000, focus: [] },
+      { at: [170, 300], set: SET('43', 'dc', 'none'), cap: '시한계전기의 용도(2.3.4 MCB 투입): <b>MCBR1</b> 회로에 AC 구간은 <b>ACVRTR(a) · DCVRTR(b)</b>, DC 구간은 <b>ACVRTR(b) · DCVRTR(a)</b>가 들어가요 → Pan 하강 · 단전 · 구간 불일치면 <b>MCB 투입 안 됨</b>', dur: 9000, focus: [] },
+      { at: [170, 300], set: SET('43', 'dc', 'none'), cap: '직접 해 보세요: <b>PLPN · MCBN1 · MCBN2 · HCR3</b>를 눌러요. Pan 상승 · 구간은 아래 <b>상황</b> 버튼으로 골라요. ※ 교재 본문은 ACVRTR 뒤를 ‘102b2선’으로 적었지만 그림 2-42는 <b>100b2</b>라 그림대로 그렸어요', dur: 9000, focus: [] },
     ] },
   { id: 'ck45', tab: 'ckt', ic: 'ADC', name: 'ADCg DC측 절환 회로 (그림 2-45)', scene: 'ck45', ctl: ['ov_ck45', 'ov_ckspd', 'ov_ckrst'], pins: [], no3d: true,
     steps: [
