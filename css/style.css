@@ -601,3 +601,6 @@ g.atsman:hover rect{filter:brightness(1.4)}
 #atspop .ap-row span{color:#8a939b;font-size:12px}
 #atspop .ap-row p{margin:0}
 #atspop b.g{color:#5fd38d}#atspop b.r{color:#ff4d4d}
+
+/* 넓은 회로도(그림 7-46 전체)는 줄여서 보이므로 글자를 키움 */
+#ckroot .wide .tiny { font-size: 17px; }

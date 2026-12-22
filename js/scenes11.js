@@ -182,4 +182,5 @@ const j = TOPICS.findIndex(x => x.id === 'atsfig');
 TOPICS.splice(j >= 0 ? j + 1 : TOPICS.length, 0, atc);
 // 그림 7-46 ATC 회로도는 따로 (ATC 장치 다음)
 { const k = TOPICS.findIndex(x => x.id === 'cka46'); if (k >= 0) { const a = TOPICS.splice(k, 1)[0]; TOPICS.splice(TOPICS.findIndex(x => x.id === 'atc') + 1, 0, a); } }
+{ const k = TOPICS.findIndex(x => x.id === 'cka46w'); if (k >= 0) { const a = TOPICS.splice(k, 1)[0]; TOPICS.splice(TOPICS.findIndex(x => x.id === 'cka46') + 1, 0, a); } }
 })();
