@@ -32,7 +32,7 @@ const COL = { '1': '#5aa9ff', '1d': '#5aa9ff', '1e': '#5aa9ff', '1b': '#ffcf5a',
 const DIM = '#3b4249', INK = '#c9d1d9', GRN = '#5fd38d', RED = '#ff4d4d', YEL = '#ffcf5a';
 const SPEED = 300;            // 전기가 퍼지는 빠르기 (그림 px / 초, 1배)
 const HOLD = 0.35;            // 코일에 전기가 닿은 뒤 여자까지
-const HALF = { c: 19, nfb: 19, lgs: 19, pb: 19, mc: 11, coil: 22, lamp: 14, d: 10, mot: 18, res: 14, bk: 34, bat: 34, acmg: 19, jp: 14, siv: 2, vm: 20, ri: 0.1, mx: 20, ads: 24, pan: 30, ptp: 40, pts: 40, brg: 40, cap: 10, ld: 3, flt: 30, ms: 19, sw: 19, bz: 16, btn: 2 };
+const HALF = { c: 19, nfb: 19, lgs: 19, pb: 19, mc: 11, coil: 22, lamp: 14, d: 10, mot: 18, res: 14, bk: 34, bat: 34, acmg: 19, jp: 14, siv: 2, vm: 20, ri: 0.1, mx: 20, ads: 24, pan: 30, ptp: 40, pts: 40, brg: 40, cap: 10, ld: 3, flt: 30, ms: 19, sw: 19, bz: 16, btn: 2, gate: 30, td: 56 };
 const PANUP = 6, PANDN = 3;   // Pan 상승 · 하강 화면 시간 (실제 10~14초 · 4~6초)
 
 /* ---------- 모델 만들기 도구 ---------- */
@@ -68,7 +68,7 @@ function prep(M) {
     if (e.k === 'brg' || e.k === 'pts') { e.ax = 'h'; e.c = [(A[0] + B[0]) / 2, A[1]]; e.segs = []; e.len = Math.abs(B[0] - A[0]); return; }
     const vert = A[0] === B[0]; e.ax = vert ? 'v' : 'h';
     const ia = vert ? 1 : 0, sg = Math.sign(B[ia] - A[ia]) || 1; e.sg = sg;
-    const mid = e.at != null ? e.at : (A[ia] + B[ia]) / 2, h = HALF[e.k] || 15;
+    const mid = e.at != null ? e.at : (A[ia] + B[ia]) / 2, h = e.hw || HALF[e.k] || 15;
     e.c = vert ? [A[0], mid] : [mid, A[1]];
     const t1 = vert ? [A[0], mid - sg * h] : [mid - sg * h, A[1]], t2 = vert ? [A[0], mid + sg * h] : [mid + sg * h, A[1]];
     if (e.k === 'jp') e.segs = [{ d: `M${A[0]} ${A[1]} Q${e.c[0]} ${e.c[1] + 30} ${B[0]} ${B[1]}`, len: 44 }];
@@ -945,8 +945,8 @@ FIGS['45'] = {
    - 지시속도(Vp)는 코드(990Hz가 1초에 켜졌다 꺼지는 횟수), 실제속도(Vt)는 화면 속 열차 속도
    ========================================================= */
 const VPK = { '0': 0, '3.2': 25, '5.0': 25, '6.6': 40, '8.6': 60, '10.8': 70, '13.6': 80, '20.4': 100 };
-const vpOf = s => VPK[s.code] || 0;
-const vpShow = s => !s.code || s.code === '0' ? 15 : VPK[s.code];
+const vpOf = s => { const R = s.R || {}; if (R.SS && R.SS.on) return 15; if (R.YARD2 && R.YARD2.on) return 25; return VPK[rxCode(s)] || 0; };
+const vpShow = s => vpOf(s) || 15;
 const ADUV = [15, 25, 40, 60, 70, 80, 100];
 const CODEOF = { 15: '0', 25: '5.0', 40: '6.6', 60: '8.6', 70: '10.8', 80: '13.6', 100: '20.4' };
 Object.assign(COL, { B32: '#ff5a5a', N32: '#5aa9ff', B15: '#ff7ad9', out: '#5aa9ff', rx: '#ffcf5a', alm: '#ff5a5a', g32: '#ffcf5a', a1: '#ff5a5a', a2: '#ff5a5a' });
@@ -1051,7 +1051,7 @@ function usCircuit(M, o, x0, y, gnd) {
 }
 
 /* ---------- 그림 7-42 US 여자회로 ---------- */
-FIGS['a42'] = {
+FIGS['a42'] = { man: 1,
   title: '[그림 7-42] US 여자회로 (ATC)', def: 'run', batV: 32, code: '6.6', vref: 'N32', wdesc: ATCW,
   relays: atcRel(), sc: ATCSC, init: atcInit, act: atcAct, cmd: atcCmd, sym: atcSym,
   build(M) {
@@ -1094,7 +1094,7 @@ FIGS['a42'] = {
 };
 
 /* ---------- 그림 7-40 ATC 운전 조건 ---------- */
-FIGS['a40'] = {
+FIGS['a40'] = { man: 1,
   title: '[그림 7-40] ATC 운전 조건', def: 'run', batV: 32, code: '6.6', vref: 'N32', wdesc: ATCW,
   relays: atcRel(), sc: ATCSC, init: atcInit, act: atcAct, cmd: atcCmd, sym: atcSym,
   build(M) {
@@ -1150,7 +1150,7 @@ FIGS['a40'] = {
 };
 
 /* ---------- 그림 7-36 Pick Up Coil ---------- */
-FIGS['a36'] = {
+FIGS['a36'] = { man: 1,
   title: '[그림 7-36] Pick Up Coil (지시속도 수신)', def: 'c0', batV: 32, code: '0', vref: 'N32', wdesc: ATCW + ' 판독기를 통과한 코드만 해당 지시속도 계전기를 여자시켜요.',
   relays: { K25: { nm: '25KPH' }, K40: { nm: '40KPH' }, K60: { nm: '60KPH' } },
   sc: {
@@ -1211,7 +1211,7 @@ FIGS['a36'] = {
 FIGS['a36'].tick = (orig => function (s, dt) { orig.call(this, s, dt); const k = ['K25', 'K40', 'K60'].map(x => +s.R[x].on).join(''); if (k !== s.lastK) { s.lastK = k; this.paint(s); } })(FIGS['a36'].tick);
 
 /* ---------- 그림 7-41 전원 공급 회로 ---------- */
-FIGS['a41'] = {
+FIGS['a41'] = { man: 1,
   title: '[그림 7-41] ATC 전원 공급 회로', def: 'ok', batV: 100, ms: 'F', vref: 'N32 · 100선',
   wdesc: '103선은 DC 100V(기동 후 SIV 출력), 전원 공급 장치를 거친 B32는 DC 32V, B15는 DC 15V예요. 누른 선의 전압이 실시간으로 바뀝니다.',
   relays: { HCR: { nm: 'HCR', ext: 1, def: 1, t1: '여자 (전부 운전실)', t0: '무여자 (후부 운전실)' } },
@@ -1299,6 +1299,736 @@ FIGS['a41'] = {
     return `전·후진 핸들(MS) ${s.st.MS} · HCR ${s.R.HCR.on ? '여자' : '무여자'} · 전원 공급 장치 ${s.psu ? `<tspan style="fill:${GRN}">32V · 15V 출력</tspan>` : '정지'} · 수신기 ${ok(has('RCV'))} · 속도비교기 ${ok(has('SGD'))} · 계전기 ${ok(has('RLY'))} · ADU ${ok(has('ADU'))}`;
   },
 };
+
+/* =========================================================
+   ATC 그림 7-45 · 7-47 · 7-48 · 7-49 · 7-54 · 7-57 · 7-60 · 7-46 (전기동차 구조 및 기능 7.3.4 ~ 7.3.6)
+   - 그림에 코일이 그려진 계전기는 전기 흐름으로 여자, 코일이 없는 계전기는 그림 밖 조건
+     (궤도 코드 · 열차 속도 · 제동 핸들)으로 맞춤 → atcRule
+   - 직접 조작 (F.man): 코일을 누르면 여자/무여자, 그림에 코일이 없는 계전기는 접점을 눌러 바꿈
+   ========================================================= */
+VPK['16.8'] = 0;
+Object.assign(COL, { n20: '#5aa9ff', cap: '#d36bd8', b103: '#ff5a5a' });
+const RXF = { '3.2': 'YARD2', '5.0': 'K25', '6.6': 'K40', '8.6': 'K60', '10.8': 'K70', '13.6': 'K80', '16.8': 'YCR', '20.4': 'K100' };
+const KREL = ['K25', 'K40', 'K60', 'K70', 'K80', 'YCR', 'K100'];
+const CODEN = { '0': '정지 신호 (코드 없음)', '3.2': '구내 경계 3.2Hz (YARD)', '5.0': '25km/h 5.0Hz', '6.6': '40km/h 6.6Hz', '8.6': '60km/h 8.6Hz', '10.8': '70km/h 10.8Hz', '13.6': '80km/h 13.6Hz', '16.8': 'YCR 16.8Hz', '20.4': '100km/h 20.4Hz' };
+const rxCode = s => (s.st.ATCCOS === false || s.rxOff || s.pow === false) ? '0' : (s.code || '0');
+const ATCRD = { US: 'US', ACK: 'ACK', VZ: 'VZ', BA: 'BA', ATCEBR: 'ATCEBR', SC: 'SC', SS: 'SS', YARD2: 'YARD2', YARD1: 'YARD1', K25: '25KPH', K40: '40KPH', K60: '60KPH', K70: '70KPH', K80: '80KPH', K100: '100KPH', YCR: 'YCR' };
+// show: 아래 칩에 보일 계전기, coil: 이 그림에 코일이 그려진 계전기 (전기 흐름으로 여자)
+function atcRels(show, coil, extra) {
+  const o = {};
+  Object.entries(ATCRD).forEach(([k, nm]) => { o[k] = { nm, sync: 1, ext: coil.includes(k) ? 0 : 1, hide: !show.includes(k) }; });
+  o.ACK.ext = 1; o.ACK.t1 = '여자 (제동 1~7단)'; o.YARD2.keep = 1;
+  return Object.assign(o, extra || {});
+}
+function atcRule(s, k, R) {
+  const on = x => !!(s.R[x] && s.R[x].on), rx = rxCode(s), pw = s.pow !== false;
+  if (KREL.includes(k)) return pw && RXF[rx] === k;
+  switch (k) {
+    case 'SC': return KREL.some(on);
+    case 'YARD2': return rx === '3.2' && pw ? true : on('SC') ? false : R.on;
+    case 'YARD1': return on('YARD2');
+    case 'VZ': return pw && s.vt < 5;
+    case 'US': return pw && s.cmp && (R.on || on('ACK'));
+    case 'SS': return pw && !on('YARD2') && (!on('SC') || on('YCR')) && ((on('ACK') && on('VZ')) || R.on);
+    case 'BA': return pw && s.dec >= 2.4;
+    case 'ATCEBR': return pw && (on('VZ') || on('BA') || s.capQ > 0 || (R.on && on('US')));
+    case 'ACK': return s.mode === 'B';
+  }
+  return null;
+}
+function atcSync(s) {
+  let any = false;
+  for (let n = 0; n < 8; n++) {
+    let ch = false;
+    Object.entries(s.R).forEach(([k, R]) => {
+      if (!R.sync || !R.ext || R.man != null) return;
+      const w = atcRule(s, k, R);
+      if (w != null && w !== R.on) { R.on = w; R.pend = null; ch = true; if (!R.hide) logEv(s, `${R.nm} ${rTxt(R)}`); }
+    });
+    if (!ch) break; any = true;
+  }
+  return any;
+}
+const powNow = s => { const P = s.F.pwr; if (!P) return true; return ((s.Vn || {})[P] || 0) > 5; };
+function atcInit2(s) {
+  const sc = s.sc; s.vt = sc.vt || 0; s.mode = sc.mode || 'N'; s.odo = 0; s.capQ = 3; s.dec = 0; s.pow = true; s.cmp = false; s.rear = sc.rear || 0;
+  if (s.R.ACK) s.R.ACK.on = s.mode === 'B';
+  s.cmp = vpOf(s) > s.vt;
+}
+function atcSettle(s) {
+  let ch = false;
+  const p = powNow(s); if (p !== s.pow) { s.pow = p; ch = true; }
+  if (s.F.post && s.F.post(s)) ch = true;
+  const c = vpOf(s) > s.vt; if (c !== s.cmp) { s.cmp = c; ch = true; }
+  return atcSync(s) || ch;
+}
+function atcTick2(s, dt) {
+  const on = x => !!(s.R[x] && s.R[x].on), cos = s.st.ATCCOS === false;
+  const us = s.R.US ? on('US') : true;
+  const sb = s.R.ATCSBR ? on('ATCSBR') : (!us && !cos);
+  const eb = s.R.EMR1 ? !on('EMR1') : (s.R.ATCEBR ? !on('ATCEBR') && !cos : false);
+  const pw = s.R.BR ? on('BR') : (us || cos);
+  let a = eb ? -4.5 : (sb || s.mode === 'B') ? (s.sc.weak ? -1.4 : -3) : (s.mode === 'P' && pw && !eb) ? 2.4 : -0.25;
+  if (s.vt <= 0.01 && a < 0) a = 0;
+  s.dec = a < -1 ? -a : 0;
+  s.vt = Math.max(0, Math.min(105, s.vt + a * dt)); s.odo += s.vt * dt;
+  s.eb = eb; s.sb = sb;
+  let ch = false;
+  if (s.R.US) { const q0 = s.capQ; s.capQ = on('US') && s.pow ? 3 : Math.max(0, s.capQ - dt); if ((q0 > 0) !== (s.capQ > 0)) ch = true; }
+  const p = powNow(s); if (p !== s.pow) { s.pow = p; ch = true; logEv(s, p ? 'ATC 전원 (B32) 들어옴' : 'ATC 전원 (B32) 끊김'); }
+  if (s.F.post && s.F.post(s)) ch = true;
+  const vp = vpOf(s), want = s.cmp ? vp > s.vt : vp > s.vt + 0.4;
+  if (want !== s.cmp) { s.cmp = want; ch = true; logEv(s, want ? '속도비교기 출력 ON (Vp > Vt)' : '속도비교기 출력 OFF (Vp ≤ Vt)'); }
+  if (atcSync(s)) ch = true;
+  if (ch) update(s);
+  if (Math.floor(s.T * 5) !== Math.floor((s.T - dt) * 5) && s.M.E.some(e => e.k === 'td' && s.gt[e.id] > 0 && !s.gs[e.id])) syncSyms(s);
+  if (s.F.paint) s.F.paint(s);
+}
+const atcAct2 = (s, e, how) => {
+  if (how !== 'down') return false;
+  if (e.k === 'btn' && e.m) { setMode(s, e.m); return true; }
+  if (e.k === 'btn' && e.cd != null) { if (s.code !== e.cd) { s.code = e.cd; logEv(s, `궤도회로 → ${CODEN[e.cd]} 송신`); s.puT = s.T; update(s); } return true; }
+  if (e.click === 'ACK') { setMode(s, s.mode === 'B' ? 'N' : 'B'); return true; }
+  return false;
+};
+const atcCmd2 = (s, a, id, v) => {
+  if (a === 'mode') { setMode(s, v); return true; }
+  if (a === 'vt') { s.vt = +v; return true; }
+  if (a === 'cos') { s.st.ATCCOS = v === '1'; logEv(s, `ATCCOS ${s.st.ATCCOS ? '정상 위치' : '차단 취급'}`); update(s); return true; }
+  if (a === 'pbx') { s.st[id] = v === '1'; logEv(s, `${id} ${s.st[id] ? '누름' : '뗌'}`); update(s); return true; }
+  return false;
+};
+const atcSym2 = (s, e) => {
+  if (e.k !== 'btn' || !e.t) return '';
+  const [x, y, w, h] = e.box, on = e.m ? s.mode === e.m : s.code === e.cd;
+  const c = on ? (e.cd != null ? '#5aa9ff' : GRN) : '#5b636b';
+  return `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="8" style="fill:${on ? (e.cd != null ? 'rgba(90,169,255,.2)' : 'rgba(95,211,141,.18)') : '#121518'};stroke:${c};stroke-width:1.6"/>` + e.t.split('|').map((t, i, a) => `<text x="${x + w / 2}" y="${y + h / 2 + 5 + (i - (a.length - 1) / 2) * 15}" class="tiny" text-anchor="middle" style="fill:${on ? c : '#c9d1d9'}">${t}</text>`).join('');
+};
+const codeBtns = (M, x, y, list, w = 112, h = 36, gap = 8, vert = false) => list.forEach(([cd, t], i) => BTN(M, 'Cd' + i, vert ? x : x + i * (w + gap), vert ? y + i * (h + gap) : y, w, h, { cd, t, dk: 'CodeBtn' }));
+const atcStat2 = s => {
+  const on = x => !!(s.R[x] && s.R[x].on), cos = s.st.ATCCOS === false;
+  const t = [];
+  if (s.pow === false) t.push(`<tspan style="fill:${RED}">ATC 전원 없음 → ADU 무현시</tspan>`);
+  if (s.eb) t.push(`<tspan style="fill:${RED}">ATC 비상제동</tspan>`);
+  else if (s.sb) t.push(`<tspan style="fill:${RED}">ATC 상용 7단 제동 · 동력운전 차단</tspan>`);
+  if (cos) t.push(`<tspan style="fill:#ff9f4d">ATCCOS 차단 운전 (지령운전 45km/h 이하${s.vt > 15 ? ' · 속도초과 경보음' : ''})</tspan>`);
+  if (on('SS')) t.push(`<tspan style="fill:#ffcf5a">확인 운전 (정지 후 진행 · 15km/h)</tspan>`);
+  if (on('YARD2')) t.push(`<tspan style="fill:#ffcf5a">구내 운전 (YARD · 25km/h)</tspan>`);
+  if (!t.length) t.push(`<tspan style="fill:${GRN}">정상 운전</tspan>`);
+  return t.join(' · ');
+};
+const atcMeter2 = s => `궤도 코드 <tspan style="fill:#5aa9ff">${CODEN[rxCode(s)]}</tspan> · Vp <tspan style="fill:#5aa9ff">${vpOf(s) || '0'}</tspan> · Vt <tspan style="fill:#ff6b5a">${s.vt.toFixed(0)} km/h</tspan>${s.dec ? ` · 감속도 ${s.dec.toFixed(1)} km/h/s` : ''} · ` + atcStat2(s);
+function atcPaint2(s) {
+  if (!s.root) return;
+  const on = x => !!(s.R[x] && s.R[x].on);
+  if (s.root.querySelector('#ckadu')) paintAdu(s, 'ckadu', { on: s.pow !== false, vp: vpShow(s), vt: s.vt, stop: !vpOf(s) && !on('SS'), yard: on('YARD2') });
+  const st = s.root.querySelector('#ckatcst'); if (st) { const h = atcStat2(s); if (st.dataset.k !== h) { st.dataset.k = h; st.innerHTML = h; } }
+  // Pick Up Coil 반응: 코드가 바뀌면 파동이 퍼짐, 코드 주기로 깜박임
+  const pu = s.root.querySelectorAll('[data-puc]'); if (pu.length) {
+    const rate = parseFloat(rxCode(s)) || 0, ph = rate ? (s.T * rate) % 1 : 1, burst = rate && ph < 0.5;
+    pu.forEach(el => { el.style.fill = burst ? '#ffcf5a' : '#3b3320'; el.style.stroke = burst ? '#fff' : '#8a7a40'; });
+    const wv = s.root.querySelectorAll('[data-puw]'); wv.forEach(el => { el.style.opacity = burst ? '1' : '0'; });
+    const rg = s.root.querySelector('#ckpur'); if (rg) { const k = Math.min(1, (s.T - (s.puT || -9)) / 1.2); rg.setAttribute('r', (10 + k * 70).toFixed(1)); rg.style.opacity = (1 - k).toFixed(2); }
+    const t = s.root.querySelector('#ckput'); if (t) t.textContent = rate ? `990Hz × 1초에 ${rxCode(s)}번` : (s.st.ATCCOS === false ? '수신기 전원 없음 → 코드 0' : '코드 없음 (정지 신호)');
+  }
+}
+// 원형 Pick Up Coil · 파동 (그림 7-46 · 7-47 · 7-57)
+const pucSvg = (x, y) => `<rect data-puc="1" x="${x}" y="${y - 22}" width="18" height="18" style="fill:#3b3320;stroke:#8a7a40;stroke-width:1.4"/><rect data-puc="1" x="${x}" y="${y + 4}" width="18" height="18" style="fill:#3b3320;stroke:#8a7a40;stroke-width:1.4"/>`
+  + `<circle id="ckpur" cx="${x + 9}" cy="${y}" r="10" style="fill:none;stroke:#5aa9ff;stroke-width:2;opacity:0"/>`
+  + `<path data-puw="1" d="M${x + 24} ${y} q5 -8 10 0 t10 0 t10 0" style="fill:none;stroke:#5aa9ff;stroke-width:2;opacity:0"/>`;
+const ATC2 = { batV: 32, man: 1, spd: 2.5, code: '6.6', vref: 'N32', wdesc: ATCW, init: atcInit2, settle: atcSettle, act: atcAct2, cmd: atcCmd2, sym: atcSym2, sync: (s, k, R) => atcRule(s, k, R), meter: atcMeter2,
+  tick(s, dt) { atcTick2(s, dt); }, paint: atcPaint2 };
+// 후부 TC차 (Y선): Y선 전압 +면 하부 코일(무여자), −20V면 상부 코일(여자)
+const rearPost = (yk) => s => { const v = (s.Vn || {})[yk] || 0, r = v > 5 ? 0 : v < -5 ? 1 : s.rear; if (r !== s.rear) { s.rear = r; logEv(s, `후부 TC차 YARD2 ${r ? '여자 (−20V · Y선)' : '무여자 (B32 · Y선)'}`); } return false; };
+const rearBox = (x, y, w = 200, h = 56) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="4" style="fill:#0f1a14;stroke:#8a939b;stroke-width:1.6"/>` + tx(x + w / 2, y + 22, '후부TC차 (Y선)', 'tiny', 'middle') + `<text id="ckrear" x="${x + w / 2}" y="${y + 44}" class="tiny" text-anchor="middle"></text>`;
+const paintRear = s => { const t = s.root && s.root.querySelector('#ckrear'); if (t) { t.textContent = `YARD2 ${s.rear ? '여자' : '무여자'}`; t.style.fill = s.rear ? '#ffcf5a' : '#8a939b'; } };
+
+/* ---------- 그림 7-45 ATCEBR 여자회로 ---------- */
+FIGS['a45'] = Object.assign({}, ATC2, {
+  title: '[그림 7-45] ATCEBR 여자회로', def: 'run', code: '8.6', pwr: '300,90',
+  relays: atcRels(['ATCEBR', 'US', 'BA', 'VZ', 'ACK'], ['ATCEBR', 'BA']),
+  sc: {
+    run: { n: '60km/h 구간 · 40km/h 역행 (상부 코일로 유지)', code: '8.6', vt: 40, mode: 'P', rel: { US: 1, ATCEBR: 1 } },
+    start: { n: '기동 — 정지 상태 (VZ 여자 → 하부 코일)', code: '6.6', vt: 0, mode: 'N' },
+    over: { n: '속도 초과 → 7단 제동 · 감속도 충분 (BA 여자)', code: '6.6', vt: 46, mode: 'P', rel: { US: 1, ATCEBR: 1 } },
+    weak: { n: '속도 초과 → 제동력 부족 (2.4km/h/s 미달)', code: '6.6', vt: 46, mode: 'P', weak: 1, rel: { US: 1, ATCEBR: 1 } },
+    psn: { n: 'ATCPSN 차단 (ATC 전원 없음)', code: '8.6', vt: 40, mode: 'N', rel: { US: 1, ATCEBR: 1 }, off: ['ATCPSN'] },
+  },
+  build(M) {
+    M.defc = COL.B32;
+    M.src.push(nd(M, [40, 90])); M.deco += tx(36, 70, '전원') ;
+    Cp(M, 'nfb', 'ATCN', [40, 90], [150, 90], { lab: 'ATCN', click: 1, dk: 'ATCN', ln: 'B32' });
+    W(M, [150, 90], [170, 90], 'B32', [], { nm: 'ATCN ~ ATCPSN' });
+    Cp(M, 'nfb', 'ATCPSN', [170, 90], [270, 90], { lab: 'ATCPSN', click: 1, dk: 'ATCPSN', ln: 'B32' });
+    W(M, [270, 90], [300, 90], 'B32', [], { nm: 'B32 (DC 32V)' }); M.deco += tx(306, 74, 'B32') + dashV(160, 40, 140);
+    M.deco += tx(20, 150, '(ATCN · ATCPSN 뒤 전원 공급 장치가 만든 DC 32V)', 'tiny dim');
+    // B32 세로선
+    [[90, 260], [260, 520]].forEach(([a, b]) => W(M, [300, a], [300, b], 'B32', [], { nm: 'B32 (DC 32V)' }));
+    // 운행 중: B32 → ATCEBR(a) → US(a) → 3초 Time Delay → 상부 코일
+    Cp(M, 'c', 'EBRa', [300, 90], [540, 90], { rel: 'ATCEBR', nc: 'a', lab: 'ATCEBR', dk: 'ATCEBRa', ln: 'B32' });
+    Cp(M, 'c', 'USa', [540, 90], [700, 90], { rel: 'US', nc: 'a', lab: 'US', dk: 'USa', ln: 'B32' });
+    Cp(M, 'td', 'TD', [700, 90], [960, 90], { box: [740, 62, 180, 56], td: 3, t: '3초 Time|Delay', fill: 'rgba(90,169,255,.12)', dk: 'TD3', ln: 'B32' });
+    W(M, [960, 90], [1040, 170], 'B32', [[1000, 90], [1000, 170]], { nm: '3초 Time Delay 출력' });
+    Cp(M, 'coil', 'EBRu', [1040, 170], [1160, 170], { rel: 'ATCEBR', lab: 'ATCEBR 상부 Coil', dk: 'EBRu', ln: 'B32' });
+    W(M, [1160, 170], [1300, 170], 'N32', [], { nm: 'N32' });
+    // BA(a) → 하부 코일
+    W(M, [540, 90], [540, 170], 'B32', [], { nm: 'ATCEBR(a) 뒤' });
+    Cp(M, 'c', 'BAa', [540, 170], [740, 170], { rel: 'BA', nc: 'a', lab: 'BA', dk: 'BAa', ln: 'B32' });
+    W(M, [740, 170], [740, 260], 'B32', [], { nm: '하부 코일 쪽' });
+    // 기동 시: B32 → VZ(a) → 하부 코일
+    Cp(M, 'c', 'VZa', [300, 260], [480, 260], { rel: 'VZ', nc: 'a', lab: 'VZ', dk: 'VZa', ln: 'B32' });
+    W(M, [480, 260], [740, 260], 'B32', [], { nm: '하부 코일 쪽' }); W(M, [740, 260], [900, 260], 'B32', [], { nm: '하부 코일 쪽' }); W(M, [900, 260], [1040, 260], 'B32', [], { nm: '하부 코일 쪽' });
+    Cp(M, 'coil', 'EBRl', [1040, 260], [1160, 260], { rel: 'ATCEBR', lab: 'ATCEBR 하부 Coil', dk: 'EBRl', ln: 'B32', lp: [0, 34, 'middle'] });
+    W(M, [1160, 260], [1200, 260], 'N32', [], { nm: 'N32' }); W(M, [1200, 260], [1300, 260], 'N32', [], { nm: 'N32' });
+    M.deco += `<rect x="1022" y="138" width="156" height="148" rx="4" style="fill:none;stroke:#5fd38d;stroke-width:1;stroke-dasharray:4 4"/>`;
+    // C5 (하부 코일과 병렬)
+    W(M, [900, 260], [900, 330], 'B32', [], { nm: 'C5 회로' });
+    Cp(M, 'res', 'R5', [900, 330], [1000, 330], { dk: 'C5', ln: 'B32' });
+    Cp(M, 'cap', 'C5', [1000, 330], [1200, 330], { lab: 'C5', dk: 'C5', ln: 'B32', lp: [0, 34, 'middle'] });
+    W(M, [1200, 330], [1200, 260], 'N32', [], { nm: 'N32' });
+    // 속도 초과 시: 콘덴서 → US(b) → BA(b) → VZ(b) → 하부 코일 (3초 동안 유지)
+    Cp(M, 'c', 'VZb', [480, 260], [480, 400], { rel: 'VZ', nc: 'b', lab: 'VZ', dk: 'VZb', ln: 'cap' });
+    Cp(M, 'c', 'BAb', [480, 400], [640, 400], { rel: 'BA', nc: 'b', lab: 'BA', dk: 'BAb', ln: 'cap', lp: [0, 32, 'middle'] });
+    Cp(M, 'c', 'USb', [640, 400], [640, 520], { rel: 'US', nc: 'b', lab: 'US', dk: 'USb', ln: 'cap' });
+    Cp(M, 'c', 'BAa2', [480, 400], [380, 400], { rel: 'BA', nc: 'a', lab: 'BA', dk: 'BAa2', ln: 'cap' });
+    Cp(M, 'cap', 'C2000', [380, 400], [380, 480], { lab: '2000µF', dk: 'Cbank', ln: 'cap', lp: [-16, 5, 'end'] });
+    W(M, [380, 480], [380, 590], 'N32', [], { nm: 'N32' });
+    // US(a): B32 → 콘덴서 충전
+    Cp(M, 'c', 'USa2', [300, 520], [640, 520], { rel: 'US', nc: 'a', lab: 'US', dk: 'USa2', ln: 'B32', at: 520 });
+    W(M, [640, 520], [760, 520], 'cap', [], { nm: '콘덴서 (4000µF · 9500µF)', fix: { '640,520': 32 }, on: s => !(s.R.US && s.R.US.on) && s.capQ > 0 });
+    W(M, [760, 520], [880, 520], 'cap', [], { nm: '콘덴서 (4000µF · 9500µF)' });
+    Cp(M, 'cap', 'C4000', [760, 520], [760, 590], { lab: '4000µF', dk: 'Cbank', ln: 'cap', lp: [-16, 5, 'end'] });
+    Cp(M, 'cap', 'C9500', [880, 520], [880, 590], { lab: '9500µF', dk: 'Cbank', ln: 'cap', lp: [16, 5, 'start'] });
+    [[380, 760], [760, 880], [880, 1300]].forEach(([a, b]) => W(M, [a, 590], [b, 590], 'N32', [], { nm: 'N32' }));
+    [[170, 260], [260, 590]].forEach(([a, b]) => W(M, [1300, a], [1300, b], 'N32', [], { nm: 'N32' })); GN(M, [1300, 170]); M.deco += tx(1310, 160, 'N32');
+    M.deco += `<text id="ckcapq" x="660" y="620" class="tiny"></text>`;
+    // 감속계기 → BA 코일
+    M.src.push(nd(M, [1450, 380])); M.deco += tx(1460, 372, 'B32');
+    Cp(M, 'gate', 'DM', [1450, 380], [1450, 470], { box: [1385, 400, 130, 50], hw: 25, t: '감속계기|Decelero-Meter', fn: s => s.pow !== false && s.dec >= 2.4, dk: 'DM', txt: s => s.dec >= 2.4 ? `<b class="g">감속도 ${s.dec.toFixed(1)}km/h/s ≥ 2.4 → BA 여자</b>` : `감속도 ${s.dec.toFixed(1)}km/h/s (2.4 미만)`, ln: 'B32' });
+    Cp(M, 'coil', 'BAc', [1450, 470], [1450, 590], { rel: 'BA', lab: 'BA', dk: 'BAc', ln: 'B32' });
+    W(M, [1450, 590], [1300, 590], 'N32', [], { nm: 'N32' });
+    M.deco += aduSvg('ckadu', 1470, 190, 62, 'ADU');
+    M.deco += `<text id="ckatcst" x="1000" y="470" class="tiny"></text>`;
+    driveBtns(M, 760, 630);
+  },
+  paint(s) {
+    atcPaint2(s);
+    const t = s.root && s.root.querySelector('#ckcapq'); if (!t) return;
+    const us = s.R.US.on; t.textContent = us ? '콘덴서 충전 (US 여자)' : s.capQ > 0 ? `콘덴서 방전 중 → 하부 코일 ${s.capQ.toFixed(1)}초 더 유지` : '콘덴서 방전 끝'; t.style.fill = us ? '#8a939b' : s.capQ > 0 ? '#5aa9ff' : RED;
+  },
+});
+
+/* ---------- 그림 7-47 YARD2 계전기 여자회로 ---------- */
+FIGS['a47'] = Object.assign({}, ATC2, {
+  title: '[그림 7-47] YARD2 계전기 여자회로', def: 'main', code: '6.6',
+  relays: atcRels(['YARD2', 'YARD1', 'SC'], ['YARD2']),
+  sc: {
+    main: { n: '본선 운행 40km/h (SC 여자 · YARD2 무여자)', code: '6.6', vt: 30, mode: 'N', rel: { US: 1 } },
+    yard: { n: '본선 → 구내 경계 지점 (3.2Hz 수신)', code: '6.6', vt: 20, mode: 'N', rel: { US: 1 }, go: [[1.5, 'code:3.2']] },
+    enter: { n: '구내 → 본선 진입 (본선 지시속도 수신)', code: '3.2', vt: 20, mode: 'N', rel: { YARD2: 1, US: 1 }, rear: 1, go: [[1.5, 'code:6.6']] },
+    rst: { n: '차량기지 기동 · YARD 미현시 → Restore', code: '0', vt: 0, mode: 'B', rel: { YARD2: 0 } },
+  },
+  post: rearPost('440,280'),
+  build(M) {
+    M.defc = COL.B32;
+    // 픽업코일 → 수신기 → 3.2 Decoder → YARD2 상부 코일
+    M.deco += pucSvg(60, 120) + `<rect x="130" y="92" width="110" height="56" rx="4" style="fill:#121518;stroke:#8a939b;stroke-width:1.6"/>` + tx(185, 126, '수신기', 'tiny', 'middle') + tx(70, 84, '픽업코일', 'tiny') + `<text id="ckput" x="60" y="178" class="tiny" style="fill:#5aa9ff"></text>`;
+    M.deco += `<path class="cksig" d="M240 120 H300" style="fill:none;stroke:#5aa9ff;stroke-width:2"/>`;
+    M.src.push(nd(M, [300, 120])); M.deco += tx(300, 104, 'B32', 'tiny', 'middle');
+    Cp(M, 'flt', 'D32', [300, 120], [480, 120], { f: '3.2', fc: '#ffcf5a', dk: 'DEC32', ln: 'B32' });
+    W(M, [480, 120], [600, 120], 'B32', [], { nm: '3.2 Decoder 출력' });
+    Cp(M, 'coil', 'Y2u', [600, 120], [760, 120], { rel: 'YARD2', kr: 'C', lab: 'YARD2 상부', dk: 'Y2u', ln: 'B32' });
+    W(M, [760, 120], [900, 120], 'N32', [], { nm: 'N32' }); W(M, [900, 120], [1000, 120], 'N32', [], { nm: 'N32' }); GN(M, [1000, 120]); M.deco += tx(980, 108, 'N32');
+    // SC 전환 접점: SC(a) → 하부 코일 · Y선 / SC(b) → YARD2(a) → YARD1(a) → −20V
+    M.src.push(nd(M, [120, 280])); M.deco += tx(96, 270, 'B32', 'tiny', 'end');
+    W(M, [120, 280], [200, 280], 'B32', [], { nm: 'B32' });
+    Cp(M, 'c', 'SCa', [200, 280], [360, 280], { rel: 'SC', nc: 'a', lab: 'SC', dk: 'SCa', ln: 'B32' });
+    W(M, [360, 280], [440, 280], 'B32', [], { nm: 'SC 전환 접점 (Y선)' });
+    W(M, [440, 280], [600, 200], 'B32', [[440, 200]], { nm: 'YARD2 하부 코일 쪽' });
+    Cp(M, 'coil', 'Y2l', [600, 200], [760, 200], { rel: 'YARD2', kr: 'O', pol: 1, lab: 'YARD2 하부', dk: 'Y2l', ln: 'B32', lp: [0, 34, 'middle'] });
+    W(M, [760, 200], [900, 200], 'N32', [], { nm: 'N32' }); W(M, [900, 200], [900, 120], 'N32', [], { nm: 'N32' });
+    M.deco += `<rect x="580" y="86" width="200" height="150" rx="4" style="fill:none;stroke:#5fd38d;stroke-width:1;stroke-dasharray:4 4"/>` + tx(680, 80, 'YARD2 (유지 계전기 · 코일 2개)', 'tiny', 'middle');
+    W(M, [440, 280], [760, 280], 'B32', [], { nm: 'Y선 (후부 TC차로)' });
+    Cp(M, 'ld', 'REAR', [760, 280], [1020, 280], { dk: 'REAR', ln: 'B32' }); GN(M, [1020, 280]);
+    M.top += rearBox(790, 252, 200, 56); M.deco += `<path d="M1000 280 L1030 280" style="stroke:#c9d1d9;stroke-width:2"/>`;
+    Cp(M, 'c', 'SCb', [440, 280], [440, 400], { rel: 'SC', nc: 'b', lab: 'SC', dk: 'SCb', ln: 'n20' });
+    Cp(M, 'c', 'Y2a', [440, 400], [620, 400], { rel: 'YARD2', nc: 'a', lab: 'YARD2', dk: 'Y2a', ln: 'n20' });
+    Cp(M, 'c', 'Y1a', [620, 400], [800, 400], { rel: 'YARD1', nc: 'a', lab: 'YARD1', dk: 'Y1a', ln: 'n20' });
+    W(M, [800, 400], [880, 400], 'n20', [], { nm: '−20V 쪽' }); W(M, [880, 400], [940, 400], 'n20', [], { nm: '−20V (Time Regulator)', fix: { '940,400': -20 }, on: s => s.pow !== false });
+    W(M, [440, 400], [440, 470], 'n20', [], { nm: 'Restore 회로' });
+    Cp(M, 'pb', 'RST', [440, 470], [880, 470], { lab: 'Restore', click: 1, dk: 'RST', ln: 'n20', lp: [0, 36, 'middle'] });
+    W(M, [880, 470], [880, 400], 'n20', [], { nm: 'Restore 회로' });
+    M.deco += `<rect x="940" y="370" width="170" height="160" rx="4" style="fill:rgba(255,207,90,.10);stroke:#e8a55a;stroke-width:1.6"/>` + tx(1025, 404, '−20V (8초 Alarm)', 'tiny', 'middle') + tx(1025, 446, 'Time', 'lbl', 'middle') + tx(1025, 470, 'Regulator', 'lbl', 'middle') + tx(1025, 512, 'B32', 'tiny', 'middle');
+    codeBtns(M, 120, 600, [['3.2', '3.2Hz|구내 경계'], ['6.6', '6.6Hz|본선 40'], ['8.6', '8.6Hz|본선 60'], ['0', '코드 없음|정지']], 120, 44);
+    M.deco += tx(120, 590, '궤도회로 코드 보내기', 'tiny dim');
+    M.deco += aduSvg('ckadu', 1400, 210, 75, 'ADU');
+    M.deco += `<text id="ckatcst" x="660" y="626" class="tiny"></text>`;
+  },
+  tick(s, dt) {
+    if (s.st.RST && s.R.YARD2 && !s.R.YARD2.on && !s.R.SC.on) { s.R.YARD2.on = true; s.R.YARD2.pend = null; logEv(s, 'Restore → 전부 YARD2 여자'); update(s); }
+    atcTick2(s, dt);
+  },
+  paint(s) { atcPaint2(s); paintRear(s); },
+});
+
+/* ---------- 그림 7-48 SC 계전기 여자회로 ---------- */
+FIGS['a48'] = Object.assign({}, ATC2, {
+  title: '[그림 7-48] SC 계전기 여자회로', def: 'main', code: '8.6',
+  relays: atcRels(['SC', 'YARD2', 'K25', 'K40', 'K60', 'K70', 'K80', 'YCR'], ['SC', 'YARD2']),
+  sc: {
+    main: { n: '본선 60km/h 코드 수신 (SC 여자)', code: '8.6', vt: 30, mode: 'N', rel: { US: 1 } },
+    stop: { n: '본선 → 정지 신호 (지시속도 없음 · SC 무여자)', code: '8.6', vt: 20, mode: 'N', rel: { US: 1 }, go: [[1.5, 'code:0']] },
+    yard: { n: '구내 운전 (YARD2 여자) → 본선 지시속도 수신', code: '3.2', vt: 15, mode: 'N', rel: { YARD2: 1, US: 1 }, rear: 1, go: [[1.5, 'code:6.6']] },
+    ycr: { n: 'YCR 16.8Hz 수신', code: '3.2', vt: 0, mode: 'B', rel: { YARD2: 1 }, rear: 1, go: [[1.5, 'code:16.8']] },
+  },
+  post: rearPost('1080,300'),
+  build(M) {
+    M.defc = COL.B32;
+    M.src.push(nd(M, [70, 100])); M.deco += tx(60, 92, 'B32', 'tiny', 'end');
+    W(M, [70, 100], [140, 100], 'B32', [], { nm: 'B32' });
+    const rows = [['K25', '25KPH'], ['K40', '40KPH'], ['K60', '60KPH'], ['K70', '70KPH'], ['K80', '80KPH'], ['YCR', 'YCR']];
+    rows.forEach(([k, l], i) => {
+      const y = 100 + i * 70;
+      if (i) { W(M, [140, y - 70], [140, y], 'B32', [], { nm: 'B32' }); W(M, [340, y - 70], [340, y], 'B32', [], { nm: 'SC 코일 쪽' }); }
+      Cp(M, 'c', k + 'a', [140, y], [340, y], { rel: k, nc: 'a', lab: l, dk: k === 'YCR' ? 'YCRa' : 'Ka', ln: 'B32' });
+    });
+    W(M, [340, 100], [420, 100], 'B32', [], { nm: 'SC 코일 쪽' });
+    Cp(M, 'coil', 'SCc', [420, 100], [560, 100], { rel: 'SC', lab: 'SC', dk: 'SCc', ln: 'B32' });
+    W(M, [560, 100], [660, 100], 'N32', [], { nm: 'N32' }); GN(M, [660, 100]); M.deco += tx(640, 88, 'N32');
+    // 오른쪽: 3.2 → YARD2 상부, SC(a) → YARD2 하부 · 후부TC차(Y), SC(b) → (그림 7-47 −20V 쪽)
+    M.src.push(nd(M, [820, 120])); M.deco += tx(810, 112, 'B32', 'tiny', 'end');
+    W(M, [820, 120], [820, 300], 'B32', [], { nm: 'B32' });
+    Cp(M, 'flt', 'D32', [820, 120], [1060, 120], { f: '3.2', fc: '#ffcf5a', dk: 'DEC32', ln: 'B32', at: 940 });
+    W(M, [1060, 120], [1180, 120], 'B32', [], { nm: '3.2 Decoder 출력' });
+    Cp(M, 'coil', 'Y2u', [1180, 120], [1340, 120], { rel: 'YARD2', kr: 'C', lab: 'YARD2 상부', dk: 'Y2u', ln: 'B32' });
+    W(M, [1340, 120], [1460, 120], 'N32', [], { nm: 'N32' }); GN(M, [1460, 120]); M.deco += tx(1470, 112, 'N32');
+    Cp(M, 'c', 'SCa', [820, 300], [1000, 300], { rel: 'SC', nc: 'a', lab: 'SC', dk: 'SCa', ln: 'B32' });
+    W(M, [1000, 300], [1080, 300], 'B32', [], { nm: 'SC 전환 접점 (Y선)' });
+    W(M, [1080, 300], [1180, 210], 'B32', [[1080, 210]], { nm: 'YARD2 하부 코일 쪽' });
+    Cp(M, 'coil', 'Y2l', [1180, 210], [1340, 210], { rel: 'YARD2', kr: 'O', pol: 1, lab: 'YARD2 하부', dk: 'Y2l', ln: 'B32', lp: [0, 34, 'middle'] });
+    W(M, [1340, 210], [1460, 210], 'N32', [], { nm: 'N32' }); W(M, [1460, 210], [1460, 120], 'N32', [], { nm: 'N32' });
+    W(M, [1080, 300], [1200, 300], 'B32', [], { nm: 'Y선 (후부 TC차로)' });
+    Cp(M, 'ld', 'REAR', [1200, 300], [1460, 300], { dk: 'REAR', ln: 'B32' }); GN(M, [1460, 300]);
+    M.top += rearBox(1230, 272, 200, 56);
+    Cp(M, 'c', 'SCb', [1080, 300], [1080, 420], { rel: 'SC', nc: 'b', lab: 'SC', dk: 'SCb', ln: 'n20' });
+    W(M, [1080, 420], [1300, 420], 'n20', [], { nm: '→ YARD2(a) · YARD1(a) · −20V (그림 7-47)', fix: { '1300,420': -20 }, on: s => s.pow !== false && s.R.YARD2.on });
+    M.deco += tx(1310, 426, '→ YARD2(a) · YARD1(a) · −20V', 'tiny') + tx(1310, 446, '(그림 7-47)', 'tiny dim');
+    codeBtns(M, 60, 560, [['0', '0|정지'], ['3.2', '3.2Hz|구내'], ['5.0', '5.0Hz|25'], ['6.6', '6.6Hz|40'], ['8.6', '8.6Hz|60'], ['10.8', '10.8Hz|70'], ['13.6', '13.6Hz|80'], ['16.8', '16.8Hz|YCR']], 96, 44, 8);
+    M.deco += tx(60, 548, '궤도회로 코드 보내기 (그림에 없는 판독기 · 속도 계전기가 대신 동작)', 'tiny dim');
+    M.deco += aduSvg('ckadu', 1440, 560, 60, '');
+    M.deco += `<text id="ckatcst" x="60" y="650" class="tiny"></text>`;
+  },
+  paint(s) { atcPaint2(s); paintRear(s); },
+});
+
+/* ---------- 그림 7-49 SS 계전기 여자회로 ---------- */
+const ssIn = (s, k) => ((s.Vn || {})[k] || 0) > 5;
+FIGS['a49'] = Object.assign({}, ATC2, {
+  title: '[그림 7-49] SS 계전기 여자회로', def: 'stop', code: '8.6',
+  relays: atcRels(['SS', 'ACK', 'VZ', 'YARD2', 'SC', 'YCR', 'YARD1'], ['SS', 'YARD1']),
+  sc: {
+    stop: { n: '본선 운행 중 정지 신호(0) 수신 → 정차 → 확인 제동', code: '8.6', vt: 24, mode: 'N', rel: { US: 1 }, go: [[1.5, 'code:0']] },
+    ycr: { n: 'Y선 정차 · 입환신호기 정지 (YCR 16.8Hz)', code: '3.2', vt: 0, mode: 'B', rel: { YARD2: 1 }, go: [[1.5, 'code:16.8']] },
+    proc: { n: '확인 운전(15km/h) 중 본선 지시속도 수신', code: '0', vt: 8, mode: 'P', rel: { SS: 1, US: 1 }, go: [[2.5, 'code:6.6']] },
+    yard: { n: '구내 운전 (YARD2 여자) — SS 여자 안 됨', code: '3.2', vt: 0, mode: 'B', rel: { YARD2: 1 } },
+  },
+  build(M) {
+    M.defc = COL.B32;
+    // ⓐ SG → Sharp Limiter → ACK(a) → VZ(a)
+    M.deco += `<path d="M40 150 H90" style="stroke:#ff5a5a;stroke-width:2.4"/>` + tx(50, 140, 'SG', 'tiny') + `<rect x="90" y="128" width="190" height="44" rx="6" style="fill:rgba(232,165,90,.14);stroke:#e8a55a;stroke-width:1.6"/>` + tx(185, 156, 'Sharp Limiter', 'tiny', 'middle');
+    W(M, [280, 150], [340, 150], 'B32', [], { nm: 'Sharp Limiter 출력 (정지 검지)', fix: { '280,150': 32 }, on: s => s.pow !== false });
+    Cp(M, 'c', 'ACKa', [340, 150], [480, 150], { rel: 'ACK', nc: 'a', lab: 'ACK', click: 'ACK', dk: 'ACKa', ln: 'B32' });
+    Cp(M, 'c', 'VZa', [480, 150], [620, 150], { rel: 'VZ', nc: 'a', lab: 'VZ', dk: 'VZa', ln: 'B32' });
+    W(M, [620, 150], [740, 150], 'B32', [], { nm: 'Latching and Gate 입력 ⓐ' }); M.deco += tx(700, 140, 'ⓐ', 'tiny', 'middle');
+    // ⓑ B32 → YARD2(b) → SC(b) ∥ YCR(a)
+    M.src.push(nd(M, [100, 270])); M.deco += tx(90, 262, 'B32', 'tiny', 'end');
+    W(M, [100, 270], [160, 270], 'B32', [], { nm: 'B32' });
+    Cp(M, 'c', 'Y2b', [160, 270], [340, 270], { rel: 'YARD2', nc: 'b', lab: 'YARD2', dk: 'Y2b', ln: 'B32' });
+    W(M, [340, 270], [420, 270], 'B32', [], { nm: 'YARD2(b) 뒤' });
+    Cp(M, 'c', 'SCb', [420, 270], [660, 270], { rel: 'SC', nc: 'b', lab: 'SC', dk: 'SCb', ln: 'B32' });
+    W(M, [420, 270], [420, 340], 'B32', [], { nm: 'YARD2(b) 뒤' });
+    Cp(M, 'c', 'YCRa', [420, 340], [660, 340], { rel: 'YCR', nc: 'a', lab: 'YCR', dk: 'YCRa', ln: 'B32', lp: [0, 32, 'middle'] });
+    W(M, [660, 340], [660, 270], 'B32', [], { nm: 'Latching and Gate 입력 ⓑ' });
+    W(M, [660, 270], [740, 270], 'B32', [], { nm: 'Latching and Gate 입력 ⓑ' }); M.deco += tx(700, 260, 'ⓑ', 'tiny', 'middle');
+    // YARD2(a) → YARD1
+    W(M, [160, 270], [160, 420], 'B32', [], { nm: 'B32' });
+    Cp(M, 'c', 'Y2a', [160, 420], [340, 420], { rel: 'YARD2', nc: 'a', lab: 'YARD2', dk: 'Y2a', ln: 'B32' });
+    W(M, [340, 420], [900, 420], 'B32', [], { nm: 'YARD1 코일 쪽' });
+    Cp(M, 'coil', 'Y1c', [900, 420], [1060, 420], { rel: 'YARD1', lab: 'YARD1', dk: 'Y1c', ln: 'B32' });
+    W(M, [1060, 420], [1180, 420], 'N32', [], { nm: 'N32' });
+    // Latching and Gate → SS 코일
+    M.src.push(nd(M, [820, 50])); M.deco += tx(830, 46, 'B32', 'tiny');
+    Cp(M, 'gate', 'LAG', [820, 50], [820, 320], { box: [740, 100, 160, 200], hw: 100, t: 'Latching|and|Gate', ln: 'B32', dk: 'LAG',
+      fn: s => s.pow !== false && ssIn(s, '740,270') && (ssIn(s, '740,150') || (s.R.SS && s.R.SS.on)),
+      txt: s => { const a = ssIn(s, '740,150'), b = ssIn(s, '740,270'), ss = s.R.SS.on; return `ⓐ ACK · VZ ${a ? '<b class="g">있음</b>' : '없음'} · ⓑ YARD2 무여자 · SC 무여자(또는 YCR) ${b ? '<b class="g">있음</b>' : '없음'} → ${b && (a || ss) ? '<b class="g">출력 ON</b>' + (!a && ss ? ' (SS 여자 뒤라 ⓑ만으로 유지)' : '') : '출력 OFF'}`; } });
+    W(M, [820, 320], [900, 320], 'B32', [], { nm: 'Latching and Gate 출력' }); W(M, [900, 320], [1000, 320], 'B32', [], { nm: 'Latching and Gate 출력' });
+    Cp(M, 'coil', 'SSc', [1000, 320], [1120, 320], { rel: 'SS', lab: 'SS', dk: 'SSc', ln: 'B32' });
+    W(M, [1120, 320], [1180, 320], 'N32', [], { nm: 'N32' });
+    W(M, [1180, 320], [1180, 420], 'N32', [], { nm: 'N32' }); W(M, [1180, 220], [1180, 320], 'N32', [], { nm: 'N32' }); GN(M, [1180, 220]); M.deco += tx(1190, 214, 'N32');
+    // SS 접점: SS(a) → 15 · SS(b) → Stop · Time Regulator → SS(a) → 8초 Alarm
+    M.src.push(nd(M, [440, 510])); M.deco += tx(430, 504, 'B32', 'tiny', 'end');
+    W(M, [440, 510], [540, 510], 'B32', [], { nm: 'B32' });
+    Cp(M, 'c', 'SSa1', [540, 510], [720, 510], { rel: 'SS', nc: 'a', lab: 'SS', dk: 'SSa', ln: 'B32' });
+    W(M, [720, 510], [1250, 510], 'B32', [], { nm: '15 (ADU 15km/h · 15KPH 속도비교기)' }); M.deco += tx(1150, 500, '15', 'tiny');
+    W(M, [440, 510], [440, 570], 'B32', [], { nm: 'B32' }); W(M, [440, 570], [540, 570], 'B32', [], { nm: 'B32' });
+    Cp(M, 'c', 'SSb', [540, 570], [720, 570], { rel: 'SS', nc: 'b', lab: '', dk: 'SSb', ln: 'B32' });
+    W(M, [720, 570], [1250, 570], 'B32', [], { nm: 'Stop (ADU)' }); M.deco += tx(1150, 560, 'Stop', 'tiny');
+    M.deco += `<rect x="250" y="610" width="170" height="46" rx="4" style="fill:rgba(255,207,90,.16);stroke:#e8b04a;stroke-width:1.6"/>` + tx(335, 630, 'Time', 'tiny', 'middle') + tx(335, 648, 'Regulator', 'tiny', 'middle');
+    W(M, [420, 630], [540, 630], 'B32', [], { nm: 'Time Regulator 출력', fix: { '420,630': 32 }, on: s => s.pow !== false });
+    Cp(M, 'c', 'SSa2', [540, 630], [720, 630], { rel: 'SS', nc: 'a', lab: '', dk: 'SSa8', ln: 'B32' });
+    W(M, [720, 630], [900, 630], 'B32', [], { nm: '8초 Alarm' });
+    Cp(M, 'bz', 'ALM8', [900, 630], [960, 630], { lab: '8초 Alarm', dk: 'ALM8', ln: 'B32', lp: [0, -22, 'middle'] });
+    W(M, [960, 630], [1040, 630], 'N32', [], { nm: 'N32' }); GN(M, [1040, 630]);
+    M.deco += `<line x1="630" y1="490" x2="630" y2="650" style="stroke:#5b636b;stroke-width:1.2;stroke-dasharray:3 3"/>`;
+    M.deco += `<rect x="60" y="470" width="130" height="100" rx="4" style="fill:rgba(95,211,141,.10);stroke:#5b8fd8;stroke-width:1.6"/>` + tx(125, 508, '15KPH', 'tiny', 'middle') + tx(125, 528, '속도', 'tiny', 'middle') + tx(125, 548, '비교기', 'tiny', 'middle');
+    M.deco += `<path class="cksig" d="M1250 510 V460 H40 V520 H60" style="fill:none;stroke:#5b8fd8;stroke-width:1.6"/>`;
+    M.deco += aduSvg('ckadu', 1420, 470, 85, '');
+    codeBtns(M, 990, 100, [['0', '0 정지'], ['6.6', '6.6 (40)'], ['16.8', '16.8 YCR'], ['3.2', '3.2 구내']], 100, 34, 8);
+    M.deco += tx(990, 92, '궤도회로 코드 보내기', 'tiny dim') + `<text id="ckatcst" x="990" y="166" class="tiny"></text>`;
+    driveBtns(M, 1110, 640);
+  },
+});
+
+/* ---------- 그림 7-54 지시속도 초과 시 경보음 회로 ---------- */
+FIGS['a54'] = Object.assign({}, ATC2, {
+  title: '[그림 7-54] 지시속도 초과 시 경보음 회로', def: 'run', code: '6.6',
+  relays: atcRels(['US', 'ACK', 'YARD2', 'SC', 'YCR', 'SS'], ['US']),
+  sc: {
+    run: { n: '40km/h 구간 · 30km/h 역행 (정상)', code: '6.6', vt: 30, mode: 'P', rel: { US: 1 } },
+    over: { n: '지시속도 초과 — 40km/h 구간에서 역행 계속', code: '6.6', vt: 36, mode: 'P', rel: { US: 1 } },
+    noack: { n: '속도 초과 뒤 확인 제동 안 함 (Alarm 계속)', code: '6.6', vt: 44, mode: 'N', rel: { US: 0 } },
+    ss: { n: '정지 신호로 정차 → 확인 운전 (8초 경보)', code: '0', vt: 0, mode: 'B', rel: { SS: 1 } },
+  },
+  build(M) {
+    M.defc = COL.B32;
+    M.deco += `<rect x="60" y="100" width="170" height="80" rx="4" style="fill:rgba(255,207,90,.08);stroke:#8a939b;stroke-width:1.6"/>` + tx(145, 136, '속도', 'lbl b', 'middle') + tx(145, 160, '비교기', 'lbl b', 'middle');
+    usCircuit(M, [230, 140], 300, 140, false);
+    // B32 → US(b) → ACK(b) → Alarm, Time Regulator → SS(a) → Alarm (8초 경보)
+    M.src.push(nd(M, [200, 330])); M.deco += tx(190, 322, 'B32', 'tiny', 'end');
+    W(M, [200, 330], [240, 330], 'B32', [], { nm: 'B32' });
+    Cp(M, 'c', 'USb', [240, 330], [400, 330], { rel: 'US', nc: 'b', lab: 'US', dk: 'USb', ln: 'alm' });
+    W(M, [400, 330], [460, 330], 'alm', [], { nm: 'US(b) 뒤' });
+    Cp(M, 'c', 'ACKb', [460, 330], [620, 330], { rel: 'ACK', nc: 'b', lab: 'ACK', click: 'ACK', dk: 'ACKb', ln: 'alm' });
+    W(M, [620, 330], [680, 270], 'alm', [[680, 330]], { nm: 'Alarm' });
+    M.deco += `<rect x="40" y="250" width="100" height="40" rx="4" style="fill:rgba(255,207,90,.16);stroke:#e8b04a;stroke-width:1.4"/>` + tx(90, 275, 'Time Reg.', 'tiny', 'middle');
+    W(M, [140, 270], [160, 270], 'alm', [], { nm: 'Time Regulator 출력', fix: { '140,270': 32 }, on: s => s.pow !== false });
+    Cp(M, 'c', 'SSa', [160, 270], [300, 270], { rel: 'SS', nc: 'a', lab: 'SS (8초 경보)', dk: 'SSa8', ln: 'alm' });
+    W(M, [300, 270], [680, 270], 'alm', [], { nm: 'Alarm' }); W(M, [680, 270], [1120, 270], 'alm', [], { nm: 'Alarm' });
+    Cp(M, 'bz', 'ALM', [1120, 270], [1200, 270], { lab: 'Alarm', dk: 'ALM', ln: 'alm', lp: [0, -24, 'middle'] });
+    W(M, [1200, 270], [1260, 270], 'N32', [], { nm: 'N32' }); GN(M, [1260, 270]);
+    // US(b) 뒤 → YARD2(b) → SC(b) ∥ YCR(a) → SS(b) → ADU,  Flash
+    W(M, [460, 330], [460, 430], 'alm', [], { nm: 'US(b) 뒤' });
+    Cp(M, 'c', 'Y2b', [460, 430], [620, 430], { rel: 'YARD2', nc: 'b', lab: 'YARD2', dk: 'Y2b', ln: 'alm' });
+    W(M, [620, 430], [680, 430], 'alm', [], { nm: 'YARD2(b) 뒤' });
+    Cp(M, 'c', 'SCb', [680, 430], [860, 430], { rel: 'SC', nc: 'b', lab: 'SC', dk: 'SCb', ln: 'alm' });
+    W(M, [680, 430], [680, 500], 'alm', [], { nm: 'YARD2(b) 뒤' });
+    Cp(M, 'c', 'YCRa', [680, 500], [860, 500], { rel: 'YCR', nc: 'a', lab: 'YCR', dk: 'YCRa', ln: 'alm', lp: [0, 32, 'middle'] });
+    W(M, [860, 500], [860, 430], 'alm', [], { nm: 'SC(b) · YCR(a) 뒤' }); W(M, [860, 430], [920, 430], 'alm', [], { nm: 'SC(b) · YCR(a) 뒤' });
+    Cp(M, 'c', 'SSb', [920, 430], [1080, 430], { rel: 'SS', nc: 'b', lab: 'SS', dk: 'SSb', ln: 'alm' });
+    W(M, [1080, 430], [1300, 430], 'alm', [], { nm: '→ ADU' });
+    W(M, [460, 430], [460, 580], 'alm', [], { nm: 'Flash' }); W(M, [460, 580], [1300, 580], 'alm', [], { nm: 'Flash (ADU 지시속도 막대그래프 점멸)' }); M.deco += tx(860, 570, 'Flash', 'tiny', 'middle');
+    M.deco += aduSvg('ckadu', 1440, 470, 100, '');
+    M.deco += `<text id="ckatcst" x="40" y="680" class="tiny"></text>`;
+    driveBtns(M, 560, 610);
+  },
+  paint(s) {
+    atcPaint2(s);
+    const g = s.root && s.root.querySelector('#ckadu'); if (!g) return;
+    const fl = [...s.lit.keys()].some(e => e.nm && e.nm.startsWith('Flash ('));
+    const v = vpShow(s), c = g.querySelector(`[data-adu="L${v}"]`); if (c && fl && Math.floor(s.T * 3) % 2) { c.style.fill = '#1b1f23'; }
+  },
+});
+
+/* ---------- 그림 7-57 YCR 여자 조건 ---------- */
+FIGS['a57'] = Object.assign({}, ATC2, {
+  title: '[그림 7-57] YCR 여자 조건', def: 'y', code: '3.2',
+  relays: atcRels(['K80', 'YCR', 'K100', 'SC', 'YARD2', 'SS'], ['K80', 'YCR', 'K100', 'SC', 'YARD2']),
+  sc: {
+    y: { n: 'Y선 정차 (YARD2 여자) → 입환신호기 정지 (16.8Hz)', code: '3.2', vt: 0, mode: 'B', go: [[1.5, 'code:16.8']] },
+    main: { n: 'Y선 정차 → 진로 개통 · 본선 80km/h 수신', code: '3.2', vt: 0, mode: 'B', go: [[1.5, 'code:13.6']] },
+    run: { n: '본선 100km/h 코드 수신 중', code: '20.4', vt: 60, mode: 'N', rel: { US: 1 } },
+  },
+  post: rearPost('1160,380'),
+  build(M) {
+    M.defc = COL.B32;
+    M.deco += pucSvg(40, 300) + `<rect x="100" y="200" width="100" height="200" rx="4" style="fill:#121518;stroke:#8a939b;stroke-width:1.6"/>` + tx(150, 296, '수신기', 'tiny', 'middle') + tx(150, 316, 'Receiver', 'tiny', 'middle') + `<text id="ckput" x="40" y="440" class="tiny" style="fill:#5aa9ff"></text>`;
+    M.deco += `<path class="cksig" d="M200 300 H240" style="fill:none;stroke:#5aa9ff;stroke-width:2"/>`;
+    M.src.push(nd(M, [240, 90])); M.deco += tx(250, 84, 'B32', 'tiny');
+    [[90, 150], [150, 300], [300, 450]].forEach(([a, b]) => W(M, [240, a], [240, b], 'B32', [], { nm: 'B32 (수신기 · 판독기)' }));
+    [['13.6', 'K80', '80KPH', 150], ['16.8', 'YCR', 'YCR', 300], ['20.4', 'K100', '100KPH', 450]].forEach(([f, k, l, y]) => {
+      Cp(M, 'flt', 'D' + f, [240, y], [380, y], { f, fc: f === '16.8' ? '#ff9fbf' : '#5fd38d', dk: 'DEC', ln: 'B32' });
+      W(M, [380, y], [420, y], 'B32', [], { nm: f + ' 판독기 출력' });
+      Cp(M, 'coil', k + 'c', [420, y], [560, y], { rel: k, lab: l, dk: k === 'YCR' ? 'YCRc' : 'Kc', ln: 'B32' });
+      W(M, [560, y], [640, y], 'N32', [], { nm: 'N32' });
+    });
+    [[90, 150], [150, 300], [300, 450]].forEach(([a, b]) => W(M, [640, a], [640, b], 'N32', [], { nm: 'N32' })); GN(M, [640, 90]); M.deco += tx(650, 84, 'N32', 'tiny');
+    M.deco += `<rect x="700" y="130" width="110" height="340" rx="4" style="fill:rgba(255,207,90,.10);stroke:#e8a55a;stroke-width:1.6"/>` + tx(755, 290, 'Speed', 'lbl', 'middle') + tx(755, 314, 'GATE', 'lbl', 'middle');
+    M.deco += `<text data-gt="K80" x="755" y="160" class="tiny" text-anchor="middle">80KPH</text><text data-gt="K100" x="755" y="455" class="tiny" text-anchor="middle">100KPH</text>`;
+    M.deco += `<path class="cksig" d="M600 150 V170 H700 M600 450 V430 H700" style="fill:none;stroke:#8a939b;stroke-width:1.4"/>`;
+    // B32 → YCR(a) → SC 코일
+    M.src.push(nd(M, [900, 150])); M.deco += tx(890, 144, 'B32', 'tiny', 'end');
+    Cp(M, 'c', 'YCRa', [900, 150], [1100, 150], { rel: 'YCR', nc: 'a', lab: 'YCR', dk: 'YCRa', ln: 'B32' });
+    W(M, [1100, 150], [1180, 150], 'B32', [], { nm: 'SC 코일 쪽' });
+    Cp(M, 'coil', 'SCc', [1180, 150], [1340, 150], { rel: 'SC', lab: 'SC', dk: 'SCc', ln: 'B32' });
+    W(M, [1340, 150], [1460, 150], 'N32', [], { nm: 'N32' }); GN(M, [1460, 150]); M.deco += tx(1470, 144, 'N32', 'tiny');
+    M.deco += tx(1000, 190, '(다른 지시속도 계전기 접점은 그림 7-48)', 'tiny dim', 'middle');
+    // 3.2 → YARD2 상부 코일
+    M.src.push(nd(M, [900, 250])); M.deco += tx(890, 244, '수신기', 'tiny', 'end');
+    Cp(M, 'flt', 'D32', [900, 250], [1100, 250], { f: '3.2', fc: '#ffcf5a', dk: 'DEC32', ln: 'B32' });
+    W(M, [1100, 250], [1180, 250], 'B32', [], { nm: '3.2 Decoder 출력' });
+    Cp(M, 'coil', 'Y2u', [1180, 250], [1340, 250], { rel: 'YARD2', kr: 'C', lab: 'YARD2 상부', dk: 'Y2u', ln: 'B32' });
+    W(M, [1340, 250], [1460, 250], 'N32', [], { nm: 'N32' }); W(M, [1460, 250], [1460, 150], 'N32', [], { nm: 'N32' });
+    // SC 전환 접점
+    M.src.push(nd(M, [900, 380])); M.deco += tx(890, 374, 'B32', 'tiny', 'end');
+    Cp(M, 'c', 'SCa', [900, 380], [1080, 380], { rel: 'SC', nc: 'a', lab: 'SC', dk: 'SCa', ln: 'B32' });
+    W(M, [1080, 380], [1160, 380], 'B32', [], { nm: 'SC 전환 접점 (Y선)' });
+    W(M, [1160, 380], [1180, 320], 'B32', [[1160, 320]], { nm: 'YARD2 하부 코일 쪽' });
+    Cp(M, 'coil', 'Y2l', [1180, 320], [1340, 320], { rel: 'YARD2', kr: 'O', pol: 1, lab: 'YARD2 하부', dk: 'Y2l', ln: 'B32', lp: [0, 34, 'middle'] });
+    W(M, [1340, 320], [1460, 320], 'N32', [], { nm: 'N32' }); W(M, [1460, 320], [1460, 250], 'N32', [], { nm: 'N32' });
+    W(M, [1160, 380], [1260, 380], 'B32', [], { nm: 'Y선 (후부 TC차로)' });
+    Cp(M, 'ld', 'REAR', [1260, 380], [1500, 380], { dk: 'REAR', ln: 'B32' }); GN(M, [1500, 380]);
+    M.top += rearBox(1280, 352, 200, 56).replace('후부TC차 (Y선)', '후부TC차(44)');
+    Cp(M, 'c', 'SCb', [1160, 380], [1160, 480], { rel: 'SC', nc: 'b', lab: 'SC', dk: 'SCb', ln: 'n20' });
+    W(M, [1160, 480], [1300, 480], 'n20', [], { nm: '−20V', fix: { '1300,480': -20 }, on: s => s.pow !== false }); M.deco += tx(1310, 486, '−20V', 'tiny');
+    codeBtns(M, 40, 560, [['3.2', '3.2Hz|구내'], ['13.6', '13.6Hz|본선 80'], ['16.8', '16.8Hz|YCR'], ['20.4', '20.4Hz|본선 100'], ['0', '코드 없음|정지']], 120, 44);
+    M.deco += tx(40, 548, '궤도회로 코드 보내기', 'tiny dim');
+    M.deco += aduSvg('ckadu', 1450, 590, 55, '');
+    M.deco += `<text id="ckatcst" x="40" y="640" class="tiny"></text>`;
+  },
+  paint(s) {
+    atcPaint2(s); paintRear(s);
+    s.root && s.root.querySelectorAll('[data-gt]').forEach(t => { const on = s.R[t.dataset.gt].on; t.style.fill = on ? GRN : '#8a939b'; t.style.fontWeight = on ? '700' : '400'; });
+  },
+});
+
+/* ---------- 그림 7-60 ATCCOS 회로 구성 ---------- */
+FIGS['a60'] = Object.assign({}, ATC2, {
+  title: '[그림 7-60] ATCCOS 회로 구성', def: 'ok', batV: 100, code: '6.6', pwr: '110,320', vref: '접지 (100선)',
+  wdesc: '오른쪽 103선 · 281선 쪽은 DC 100V, 왼쪽 ATCPSN 뒤 B32는 DC 32V예요. 누른 선의 전압이 실시간으로 바뀝니다.',
+  relays: atcRels(['US', 'BA', 'ATCEBR'], [], {
+    HCR: { nm: 'HCR', ext: 1, def: 1, hide: 1, t1: '여자 (전부 운전실)' }, FDR: { nm: 'FDR', ext: 1, def: 1, hide: 1, t1: '여자 (전·후진 F)' },
+    EBR2: { nm: 'EBR2', ext: 1, def: 1, hide: 1 }, ATCR3: { nm: 'ATCR3', ext: 1, def: 1, hide: 1, t1: '여자 (ATC 구간)' }, ATSR3: { nm: 'ATSR3', ext: 1, hide: 1 },
+    CgSRR: { nm: 'CgSRR', ext: 1, hide: 1 }, CNSR: { nm: 'CNSR', ext: 1, hide: 1 }, ATSEBR: { nm: 'ATSEBR', ext: 1, hide: 1 },
+    BR: { nm: 'BR' }, ATCSBR: { nm: 'ATCSBR' }, EMR1: { nm: 'EMR1' } }),
+  sc: {
+    ok: { n: '정상 — ATC 구간 40km/h 코드 · 30km/h 역행', code: '6.6', vt: 30, mode: 'P', rel: { US: 1, ATCEBR: 1 } },
+    over: { n: '정상 — 지시속도 초과 (ATCSBR 여자 → 7단 제동)', code: '6.6', vt: 38, mode: 'P', rel: { US: 1, ATCEBR: 1 } },
+    cos: { n: 'ATCCOS 차단 취급 (관제 승인 후)', code: '6.6', vt: 30, mode: 'N', rel: { US: 1, ATCEBR: 1 }, go: [[1.5, 'cos:x:0']] },
+    cosrun: { n: 'ATCCOS 차단 상태로 역행 (지령운전 45km/h 이하)', code: '6.6', vt: 10, mode: 'P', off: ['ATCCOS'] },
+    psn: { n: 'ATCPSN 차단 → 복귀 불능 (비상제동)', code: '6.6', vt: 30, mode: 'N', rel: { US: 1, ATCEBR: 1 }, off: ['ATCPSN'] },
+  },
+  post(s) {
+    const e = s.rcvE || (s.rcvE = s.M.E.find(x => x.id === 'RCV')), r = !s.cur.has(e);
+    if (r !== !!s.rxOff) { s.rxOff = r; logEv(s, r ? '수신기 전원 없음 → 지시속도 “0” 으로 인식' : '수신기 동작'); return true; }
+    return false;
+  },
+  build(M) {
+    M.defc = COL.b103;
+    // 왼쪽: 103 → ATCN → HCR → ATCPSN → (PSU) B32 → FDR → ATCCOS → 수신기
+    M.src.push(nd(M, [110, 50])); M.deco += tx(122, 46, '103', 'tiny');
+    Cp(M, 'nfb', 'ATCN', [110, 50], [110, 130], { lab: 'ATCN', click: 1, dk: 'ATCN', ln: 'b103', rot: 1 });
+    Cp(M, 'c', 'HCRa', [110, 130], [110, 210], { rel: 'HCR', nc: 'a', lab: 'HCR', dk: 'HCRatc', ln: 'b103' });
+    Cp(M, 'nfb', 'ATCPSN', [110, 210], [110, 290], { lab: 'ATCPSN', click: 1, dk: 'ATCPSN', ln: 'b103', rot: 1 });
+    W(M, [110, 290], [110, 320], 'b103', [], { nm: '전원 공급 장치 입력 (DC 100V)' });
+    Cp(M, 'ld', 'PSU', [110, 320], [300, 320], { dk: 'PSU', ln: 'b103' }); GN(M, [300, 320]);
+    M.top += `<rect x="150" y="300" width="110" height="40" rx="4" style="fill:#16120c;stroke:#e8a55a;stroke-width:1.6"/>` + tx(205, 325, 'PSU', 'tiny', 'middle');
+    W(M, [110, 380], [110, 400], 'B32', [], { nm: 'B32 (DC 32V)', fix: { '110,380': 32 }, on: s => s.pow !== false }); M.deco += tx(124, 378, 'B32', 'tiny') + `<line x1="110" y1="340" x2="110" y2="372" style="stroke:#5b636b;stroke-width:1.2;stroke-dasharray:3 3"/>`;
+    Cp(M, 'c', 'FDRa', [110, 400], [110, 470], { rel: 'FDR', nc: 'a', lab: 'FDR (전·후진 F)', dk: 'FDR', ln: 'B32' });
+    Cp(M, 'sw', 'COS1', [110, 470], [110, 540], { grp: 'ATCCOS', lab: 'ATCCOS', click: 1, dk: 'ATCCOS2', ln: 'B32' });
+    W(M, [110, 540], [110, 570], 'B32', [], { nm: 'B32 (수신기)' });
+    Cp(M, 'ld', 'RCV', [110, 570], [300, 570], { dk: 'RCV', ln: 'B32' }); GN(M, [300, 570]);
+    M.top += `<rect x="90" y="550" width="150" height="56" rx="4" style="fill:#121518;stroke:#c9d1d9;stroke-width:1.8"/>` + tx(165, 583, 'Receiver', 'tiny', 'middle') + pucSvg(120, 640);
+    M.deco += tx(250, 590, '→ To ATC Control', 'tiny') + `<text id="ckput" x="160" y="676" class="tiny" style="fill:#5aa9ff"></text>`;
+    // 오른쪽: 103 → BVN1 → 281
+    M.src.push(nd(M, [500, 50])); W(M, [500, 50], [760, 50], 'b103', [], { nm: '103선 (TC)' }); M.deco += tx(520, 40, '103', 'tiny') + tx(640, 40, 'TC', 'tiny');
+    Cp(M, 'nfb', 'BVN1', [500, 50], [500, 120], { lab: 'BVN1', click: 1, dk: 'BVN1', ln: 'b103', rot: 1 });
+    M.deco += tx(512, 112, '281', 'tiny');
+    [[500, 840], [840, 1040], [1040, 1180], [1180, 1300], [1300, 1420]].forEach(([a, b]) => W(M, [a, 120], [b, 120], 'b103', [], { nm: '281선' }));
+    Cp(M, 'c', 'HCR1a', [500, 120], [500, 190], { rel: 'HCR', nc: 'a', lab: 'HCR1', dk: 'HCRatc', ln: 'b103' }); M.deco += tx(512, 184, '281a', 'tiny');
+    W(M, [500, 190], [600, 190], 'b103', [], { nm: '281a선' }); W(M, [600, 190], [740, 190], 'b103', [], { nm: '281a선' });
+    // BR: US(a) · BA(b) ∥ ATCCOS 우회 → EBR2(a) → BR
+    Cp(M, 'c', 'USa', [500, 190], [500, 260], { rel: 'US', nc: 'a', lab: 'US', dk: 'USa', ln: 'b103' });
+    Cp(M, 'c', 'BAb', [500, 260], [500, 330], { rel: 'BA', nc: 'b', lab: 'BA', dk: 'BAb', ln: 'b103' });
+    W(M, [500, 330], [500, 350], 'b103', [], { nm: 'BR 회로' });
+    Cp(M, 'sw', 'COS2', [600, 190], [600, 330], { grp: 'ATCCOS', inv: 1, lab: 'ATCCOS', click: 1, dk: 'ATCCOSbp', ln: 'b103' });
+    W(M, [600, 330], [500, 350], 'b103', [[600, 350]], { nm: 'BR 회로 (ATCCOS 우회)' });
+    Cp(M, 'c', 'EBR2a', [500, 350], [500, 420], { rel: 'EBR2', nc: 'a', lab: 'EBR2', dk: 'EBR2', ln: 'b103' });
+    Cp(M, 'coil', 'BRc', [500, 420], [500, 520], { rel: 'BR', lab: 'BR', dk: 'BRc', ln: 'b103' });
+    W(M, [500, 520], [500, 560], 'b103', [], { nm: 'LGS 쪽' });
+    // ATCSBR: US(b) → ATCCOS → ATCR3(a) → ATCSBR
+    Cp(M, 'c', 'USb', [740, 190], [740, 260], { rel: 'US', nc: 'b', lab: 'US', dk: 'USb2', ln: 'b103' });
+    Cp(M, 'sw', 'COS3', [740, 260], [740, 330], { grp: 'ATCCOS', lab: 'ATCCOS', click: 1, dk: 'ATCCOS3', ln: 'b103' });
+    Cp(M, 'c', 'ATCR3a', [740, 330], [740, 400], { rel: 'ATCR3', nc: 'a', lab: 'ATCR3', dk: 'ATCR3', ln: 'b103' });
+    Cp(M, 'coil', 'SBRc', [740, 400], [740, 520], { rel: 'ATCSBR', lab: 'ATCSBR', dk: 'ATCSBRc', ln: 'b103' });
+    W(M, [740, 520], [740, 560], 'b103', [], { nm: 'LGS 쪽' });
+    [[500, 740], [740, 1300]].forEach(([a, b]) => W(M, [a, 560], [b, 560], 'b103', [], { nm: 'LGS 쪽' }));
+    Cp(M, 'lgs', 'LGS', [500, 560], [500, 630], { lab: 'LGS', click: 1, dk: 'LGS', ln: 'b103' }); GND(M, [500, 630]);
+    // ATCSBR 접점 → 27 · 28 · 29, B.H(제동핸들)
+    W(M, [840, 120], [840, 280], 'b103', [], { nm: '281선' }); W(M, [840, 280], [840, 330], 'b103', [], { nm: '281선' }); W(M, [840, 330], [840, 380], 'b103', [], { nm: '281선' });
+    Cp(M, 'gate', 'BH', [1040, 120], [1040, 220], { box: [985, 138, 110, 62], hw: 30, t: 'B.H|(제동핸들)', fill: 'rgba(95,211,141,.18)', fn: s => s.mode === 'B', dk: 'BH', ln: 'b103', txt: s => s.mode === 'B' ? '<b class="g">제동 1~7단 → 27 · 28 · 29선 가압</b>' : '완해 · 역행 → 제동 지령 없음' });
+    W(M, [1040, 220], [1040, 230], 'b103', [], { nm: '제동 지령' });
+    [[27, 1000, 280], [28, 1040, 330], [29, 1080, 380]].forEach(([n, x, y]) => {
+      Cp(M, 'c', 'SBRa' + n, [840, y], [960, y], { rel: 'ATCSBR', nc: 'a', lab: n === 27 ? 'ATCSBR' : '', dk: 'ATCSBRa', ln: 'b103' });
+      W(M, [960, y], [x, y], 'b103', [], { nm: n + '선 (제동 지령)' });
+      W(M, [1040, 230], [x, y], 'b103', x === 1040 ? [] : [[x, 230]], { nm: n + '선 (제동 지령)' });
+      W(M, [x, y], [x, 530], 'b103', [], { nm: n + '선 (제동 지령 → 각 차 제동 장치)' });
+      M.deco += `<path d="M${x - 6} 530 L${x} 544 L${x + 6} 530 Z" style="fill:#5aa9ff"/>` + tx(x, 562, String(n), 'tiny', 'middle');
+    });
+    // EMR1: (CgSRR(b)·CNSR(b)·ATSR3(a)) ∥ ATCEBR(a) ∥ ATCCOS 우회 → ATSEBR(b) ∥ ATSCOS 우회 → EMR1
+    Cp(M, 'c', 'CgSRRb', [1180, 120], [1180, 190], { rel: 'CgSRR', nc: 'b', lab: 'CgSRR', dk: 'CgSRR', ln: 'b103' });
+    Cp(M, 'c', 'CNSRb', [1180, 190], [1180, 260], { rel: 'CNSR', nc: 'b', lab: 'CNSR', dk: 'CNSR', ln: 'b103' });
+    Cp(M, 'c', 'ATSR3a', [1180, 260], [1180, 330], { rel: 'ATSR3', nc: 'a', lab: 'ATSR3', dk: 'ATSR3', ln: 'b103' });
+    W(M, [1180, 330], [1180, 350], 'b103', [], { nm: 'EMR1 회로' });
+    Cp(M, 'c', 'EBRa', [1300, 120], [1300, 330], { rel: 'ATCEBR', nc: 'a', lab: 'ATCEBR', dk: 'ATCEBRa', ln: 'b103' });
+    W(M, [1300, 330], [1300, 350], 'b103', [], { nm: 'EMR1 회로' });
+    Cp(M, 'sw', 'COS4', [1420, 120], [1420, 330], { grp: 'ATCCOS', inv: 1, lab: 'ATCCOS', click: 1, dk: 'ATCCOSbp', ln: 'b103' });
+    W(M, [1420, 330], [1420, 350], 'b103', [], { nm: 'EMR1 회로' });
+    W(M, [1180, 350], [1300, 350], 'b103', [], { nm: 'EMR1 회로' }); W(M, [1300, 350], [1420, 350], 'b103', [], { nm: 'EMR1 회로' });
+    Cp(M, 'c', 'ATSEBRb', [1300, 350], [1300, 450], { rel: 'ATSEBR', nc: 'b', lab: 'ATSEBR', dk: 'ATSEBR', ln: 'b103' });
+    Cp(M, 'sw', 'ATSCOS', [1420, 350], [1420, 450], { grp: 'ATSCOS', inv: 1, lab: 'ATSCOS', click: 1, dk: 'ATSCOS', ln: 'b103' });
+    W(M, [1420, 450], [1300, 470], 'b103', [[1420, 470]], { nm: 'EMR1 회로' }); W(M, [1300, 450], [1300, 470], 'b103', [], { nm: 'EMR1 회로' });
+    Cp(M, 'coil', 'EMR1c', [1300, 470], [1300, 545], { rel: 'EMR1', lab: 'EMR1', dk: 'EMR1c', ln: 'b103' });
+    W(M, [1300, 545], [1300, 560], 'b103', [], { nm: 'LGS 쪽' });
+    M.deco += aduSvg('ckadu', 1510, 600, 48, '');
+    M.deco += `<text id="ckatcst" x="640" y="668" class="tiny"></text>`;
+    driveBtns(M, 640, 600);
+  },
+});
+
+/* ---------- 그림 7-46 ATC 회로도 (전체 동작) ---------- */
+// 왼쪽 버튼으로 궤도회로에 코드를 보내면 Pick Up Coil → 수신기 → 판독기 → 지시속도 계전기 → SC · YARD2 · SS · US · ATCEBR · ADU
+const A46B = [['0', '15|정지 신호'], ['3.2', '25|구내 운전'], ['5.0', '25|본선 운전'], ['6.6', '40'], ['8.6', '60'], ['10.8', '70'], ['13.6', '80'], ['20.4', '100'], ['16.8', 'YCR']];
+const A46Y = i => 70 + i * 62;
+const A46HL = { rx: [196, 52, 392, 548, '① 수신 · 판독 · 지시속도 계전기'], sc: [596, 150, 310, 450, '② SC (지시속도 계전기)'], us: [952, 52, 626, 150, '③ 속도 비교 · US (동력운전)'], ebr: [1052, 212, 526, 120, '④ ATCEBR (비상제동)'], ss: [872, 392, 576, 210, '⑤ SS (정지 후 진행) · YARD1'], alm: [1282, 340, 296, 50, '⑥ Alarm'], yard: [596, 600, 420, 72, '⑦ YARD2 (구내 운전) 복귀'] };
+FIGS['a46'] = Object.assign({}, ATC2, {
+  title: '[그림 7-46] ATC 회로도', def: 'main', code: '8.6',
+  meter: s => atcMeter2(s) + ((s.sc.hl || []).length ? ' · 관련 회로 <tspan style="fill:#ffcf5a">' + s.sc.hl.map(k => A46HL[k][4]).join(' · ') + '</tspan>' : ''),
+  relays: atcRels(['US', 'ACK', 'VZ', 'BA', 'ATCEBR', 'SC', 'SS', 'YARD2', 'YCR'], ['US', 'ATCEBR', 'SC', 'SS', 'YARD2', 'YARD1', 'K25', 'K40', 'K60', 'K70', 'K80', 'K100', 'YCR']),
+  sc: {
+    main: { n: '본선 60km/h 코드 · 40km/h 역행 (정상)', code: '8.6', vt: 40, mode: 'P', rel: { US: 1, ATCEBR: 1 }, hl: ['rx', 'sc', 'us'] },
+    start: { n: '기동 — 정지 상태 · 본선 40km/h 코드', code: '6.6', vt: 0, mode: 'N', hl: ['us', 'ebr'] },
+    over: { n: '지시속도 초과 → ATC 7단 제동 · 경보', code: '6.6', vt: 36, mode: 'P', rel: { US: 1, ATCEBR: 1 }, hl: ['us', 'ebr', 'alm'] },
+    stop: { n: '정지 신호(0) → 정차 → 확인 제동 → 확인 운전', code: '8.6', vt: 24, mode: 'N', rel: { US: 1, ATCEBR: 1 }, go: [[1.5, 'code:0']], hl: ['sc', 'ss'] },
+    yard: { n: '본선 → 구내 (3.2Hz · YARD2 · 25km/h)', code: '6.6', vt: 20, mode: 'N', rel: { US: 1, ATCEBR: 1 }, go: [[1.5, 'code:3.2']], hl: ['rx', 'yard'] },
+    ycr: { n: 'Y선 정차 · 입환신호기 정지 (YCR)', code: '3.2', vt: 0, mode: 'B', rel: { YARD2: 1 }, go: [[1.5, 'code:16.8']], hl: ['rx', 'sc', 'yard', 'ss'] },
+    cos: { n: 'ATCCOS 차단 (수신기 전원 차단 → 코드 0)', code: '8.6', vt: 30, mode: 'N', rel: { US: 1, ATCEBR: 1 }, go: [[1.5, 'cos:x:0']], hl: ['rx'] },
+  },
+  build(M) {
+    M.defc = COL.B32;
+    // 왼쪽: 궤도회로에 코드 보내기 버튼 → 레일 → Pick Up Coil
+    M.deco += tx(18, 44, '궤도회로에 보내기', 'tiny yel');
+    A46B.forEach(([cd, t], i) => BTN(M, 'Tx' + i, 18, A46Y(i) - 24, 112, 48, { cd, t, dk: 'TxBtn' }));
+    M.deco += `<rect x="146" y="46" width="10" height="560" style="fill:#7b848c"/>` + tx(151, 624, '레일', 'tiny', 'middle');
+    A46B.forEach((b, i) => { M.deco += `<path data-txl="${b[0]}" d="M130 ${A46Y(i)} H146" style="stroke:#3b4f6b;stroke-width:3"/>`; });
+    M.deco += pucSvg(162, 318) + tx(180, 284, 'Pick Up', 'tiny', 'middle') + tx(180, 362, 'Coil', 'tiny', 'middle') + `<text id="ckput" x="160" y="650" class="tiny" style="fill:#5aa9ff"></text>`;
+    M.deco += `<rect x="212" y="60" width="72" height="532" rx="4" style="fill:#121518;stroke:#8a939b;stroke-width:1.6"/>` + tx(248, 300, '수신기', 'tiny', 'middle') + tx(248, 318, 'Receiver', 'tiny', 'middle');
+    // B32 → ATCCOS → 수신기 · 판독기 → 계전기 코일
+    M.src.push(nd(M, [300, 30])); M.deco += tx(312, 34, 'B32 · M.S(F)', 'tiny');
+    Cp(M, 'sw', 'COS', [300, 30], [300, 110], { grp: 'ATCCOS', lab: 'ATCCOS', click: 1, dk: 'ATCCOS', ln: 'B32', lp: [16, 5, 'start'] });
+    const F = ['3.2', '5.0', '6.6', '8.6', '10.8', '13.6', '20.4', '16.8'], K = ['YARD2', 'K25', 'K40', 'K60', 'K70', 'K80', 'K100', 'YCR'], KL = ['YARD2 상부', '25KPH', '40KPH', '60KPH', '70KPH', '80KPH', '100KPH', 'YCR'];
+    let prev = [300, 110];
+    F.forEach((f, j) => {
+      const y = A46Y(j + 1);
+      W(M, prev, [300, y], 'B32', [], { nm: 'B32 (수신기 → 판독기)' }); prev = [300, y];
+      Cp(M, 'flt', 'D' + f, [300, y], [400, y], { f, fc: f === '3.2' ? '#ffcf5a' : f === '16.8' ? '#ff9fbf' : '#5fd38d', dk: f === '3.2' ? 'DEC32' : 'DEC', ln: 'B32' });
+      W(M, [400, y], [430, y], 'B32', [], { nm: f + ' 판독기 출력' });
+      Cp(M, 'coil', 'C' + K[j], [430, y], [540, y], Object.assign({ rel: K[j], lab: KL[j], dk: K[j] === 'YARD2' ? 'Y2u' : K[j] === 'YCR' ? 'YCRc' : 'Kc', ln: 'B32', lp: [0, -20, 'middle'] }, K[j] === 'YARD2' ? { kr: 'C' } : {}));
+      W(M, [540, y], [570, y], 'N32', [], { nm: 'N32' });
+      if (j) W(M, [570, A46Y(j)], [570, y], 'N32', [], { nm: 'N32' });
+    });
+    GN(M, [570, A46Y(1)]); M.deco += tx(576, A46Y(1) - 8, 'N32', 'tiny');
+    // SC: 지시속도 계전기 a접점 병렬 → SC 코일
+    M.src.push(nd(M, [620, 160])); M.deco += tx(626, 156, 'B32', 'tiny');
+    W(M, [620, 160], [620, A46Y(2)], 'B32', [], { nm: 'B32' });
+    K.slice(1).forEach((k, j) => {
+      const y = A46Y(j + 2);
+      if (j) { W(M, [620, A46Y(j + 1)], [620, y], 'B32', [], { nm: 'B32' }); W(M, [740, A46Y(j + 1)], [740, y], 'B32', [], { nm: 'SC 코일 쪽' }); }
+      Cp(M, 'c', k + 'a', [620, y], [740, y], { rel: k, nc: 'a', lab: KL[j + 1], dk: k === 'YCR' ? 'YCRa' : 'Ka', ln: 'B32', lp: [0, -14, 'middle'] });
+    });
+    W(M, [740, A46Y(2)], [780, A46Y(2)], 'B32', [], { nm: 'SC 코일 쪽' });
+    Cp(M, 'coil', 'CSC', [780, A46Y(2)], [880, A46Y(2)], { rel: 'SC', lab: 'SC', dk: 'SCc', ln: 'B32' });
+    W(M, [880, A46Y(2)], [900, A46Y(2)], 'N32', [], { nm: 'N32' }); GN(M, [900, A46Y(2)]);
+    // SC(a) → YARD2 하부 코일 (본선 진입 시 구내 운전 해제)
+    M.src.push(nd(M, [620, 630])); M.deco += tx(612, 626, 'B32', 'tiny', 'end');
+    Cp(M, 'c', 'SCa', [620, 630], [740, 630], { rel: 'SC', nc: 'a', lab: 'SC', dk: 'SCa', ln: 'B32' });
+    W(M, [740, 630], [840, 630], 'B32', [], { nm: 'SC(a) → YARD2 하부 · Y선' });
+    Cp(M, 'coil', 'Y2l', [840, 630], [960, 630], { rel: 'YARD2', kr: 'O', pol: 1, lab: 'YARD2 하부', dk: 'Y2l', ln: 'B32', lp: [0, -20, 'middle'] });
+    W(M, [960, 630], [1000, 630], 'N32', [], { nm: 'N32' }); GN(M, [1000, 630]);
+    M.deco += tx(790, 662, '→ Y선 · 후부TC차 (그림 7-47)', 'tiny dim', 'middle');
+    // Speed GATE · 속도비교기 · US
+    M.deco += `<rect x="960" y="60" width="96" height="134" rx="4" style="fill:rgba(255,207,90,.08);stroke:#e8a55a;stroke-width:1.6"/>` + tx(1008, 80, 'Speed GATE', 'tiny', 'middle');
+    ADUV.forEach((v, i) => { M.deco += `<text data-g46="${v}" x="${i < 4 ? 984 : 1032}" y="${104 + (i % 4) * 22}" class="tiny" text-anchor="middle">${v}</text>`; });
+    M.deco += `<path class="cksig" d="M1056 110 H1090" style="fill:none;stroke:#5aa9ff;stroke-width:2"/><rect x="1090" y="60" width="130" height="110" rx="4" style="fill:rgba(255,207,90,.06);stroke:#8a939b;stroke-width:1.6"/>` + tx(1155, 84, '속도비교기', 'tiny', 'middle') + `<text id="ckvp46" x="1155" y="108" class="tiny" text-anchor="middle" style="fill:#5aa9ff"></text><text id="ckvt46" x="1155" y="128" class="tiny" text-anchor="middle" style="fill:#ff6b5a"></text><text id="ckcmp46" x="1155" y="152" class="tiny" text-anchor="middle"></text>`;
+    W(M, [1220, 110], [1250, 110], 'out', [], { fix: { '1220,110': 32 }, on: s => s.cmp && s.pow !== false, nm: '속도비교기 출력 (Vp > Vt)' });
+    Cp(M, 'c', 'ACKa', [1250, 110], [1350, 110], { rel: 'ACK', nc: 'a', lab: 'ACK', click: 'ACK', dk: 'ACKa', ln: 'out' });
+    W(M, [1250, 110], [1250, 170], 'out'); Cp(M, 'c', 'USa', [1250, 170], [1350, 170], { rel: 'US', nc: 'a', lab: 'US', dk: 'USa', ln: 'out', lp: [0, 30, 'middle'] }); W(M, [1350, 170], [1350, 110], 'out');
+    W(M, [1350, 110], [1400, 110], 'out');
+    Cp(M, 'coil', 'CUS', [1400, 110], [1510, 110], { rel: 'US', lab: 'US', dk: 'USc', ln: 'out' });
+    W(M, [1510, 110], [1570, 110], 'N32', [], { nm: 'N32' }); GN(M, [1570, 110]);
+    // ATCEBR: B32 → ATCEBR(a) → US(a) → 3초 → 상부 / B32 → VZ(a) ∥ (ATCEBR(a) → BA(a)) → 하부
+    M.src.push(nd(M, [1080, 240])); M.deco += tx(1072, 236, 'B32', 'tiny', 'end');
+    W(M, [1080, 240], [1080, 300], 'B32', [], { nm: 'B32' });
+    Cp(M, 'c', 'EBRa', [1080, 240], [1180, 240], { rel: 'ATCEBR', nc: 'a', lab: 'ATCEBR', dk: 'ATCEBRa', ln: 'B32', lp: [0, -14, 'middle'] });
+    W(M, [1180, 240], [1200, 240], 'B32', [], { nm: 'ATCEBR(a) 뒤' });
+    Cp(M, 'c', 'USa2', [1200, 240], [1290, 240], { rel: 'US', nc: 'a', lab: 'US', dk: 'USa', ln: 'B32', lp: [0, -14, 'middle'] });
+    Cp(M, 'td', 'TD', [1290, 240], [1410, 240], { box: [1300, 222, 100, 36], td: 3, t: '3초 Delay', fill: 'rgba(90,169,255,.12)', dk: 'TD3', ln: 'B32', hw: 50 });
+    Cp(M, 'coil', 'EBRu', [1410, 240], [1520, 240], { rel: 'ATCEBR', lab: 'ATCEBR 상부', dk: 'EBRu', ln: 'B32', lp: [0, -18, 'middle'] });
+    W(M, [1520, 240], [1570, 240], 'N32', [], { nm: 'N32' }); W(M, [1570, 240], [1570, 300], 'N32', [], { nm: 'N32' }); GN(M, [1570, 240]);
+    Cp(M, 'c', 'VZa2', [1080, 300], [1160, 300], { rel: 'VZ', nc: 'a', lab: 'VZ', dk: 'VZa', ln: 'B32', lp: [0, 30, 'middle'] });
+    W(M, [1160, 300], [1200, 300], 'B32', [], { nm: '하부 코일 쪽' });
+    Cp(M, 'c', 'BAa', [1200, 240], [1200, 300], { rel: 'BA', nc: 'a', lab: 'BA', dk: 'BAa', ln: 'B32', lp: [12, 5, 'start'] });
+    W(M, [1200, 300], [1300, 300], 'B32', [], { nm: '하부 코일 쪽' }); W(M, [1300, 300], [1410, 300], 'B32', [], { nm: '하부 코일 쪽' });
+    W(M, [1300, 326], [1300, 300], 'cap', [], { nm: '콘덴서 방전 (그림 7-45 · US(b) → BA(b) → VZ(b))', fix: { '1300,326': 32 }, on: s => !s.R.US.on && s.capQ > 0 && !s.R.BA.on && !s.R.VZ.on });
+    M.deco += tx(1300, 340, '콘덴서 3초', 'tiny dim', 'middle');
+    Cp(M, 'coil', 'EBRl', [1410, 300], [1520, 300], { rel: 'ATCEBR', lab: 'ATCEBR 하부', dk: 'EBRl', ln: 'B32', lp: [0, 26, 'middle'] });
+    W(M, [1520, 300], [1570, 300], 'N32', [], { nm: 'N32' });
+    // Alarm: B32 → US(b) → ACK(b) → Alarm
+    M.src.push(nd(M, [1300, 370])); M.deco += tx(1294, 374, 'B32', 'tiny', 'end');
+    Cp(M, 'c', 'USb', [1300, 370], [1390, 370], { rel: 'US', nc: 'b', lab: 'US', dk: 'USb', ln: 'alm', lp: [0, -14, 'middle'] });
+    Cp(M, 'c', 'ACKb', [1390, 370], [1480, 370], { rel: 'ACK', nc: 'b', lab: 'ACK', click: 'ACK', dk: 'ACKb', ln: 'alm', lp: [0, -14, 'middle'] });
+    Cp(M, 'bz', 'ALM', [1480, 370], [1540, 370], { lab: '', dk: 'ALM', ln: 'alm' });
+    W(M, [1540, 370], [1570, 370], 'N32', [], { nm: 'N32' }); GN(M, [1570, 370]); M.deco += tx(1510, 400, 'Alarm', 'tiny', 'middle');
+    // SS: ⓐ ACK(a) · VZ(a), ⓑ YARD2(b) → SC(b) ∥ YCR(a) → Latching and Gate → SS / YARD2(a) → YARD1
+    W(M, [900, 430], [940, 430], 'B32', [], { nm: 'Sharp Limiter 출력', fix: { '900,430': 32 }, on: s => s.pow !== false }); M.deco += tx(894, 434, 'SG', 'tiny', 'end');
+    Cp(M, 'c', 'ACKa2', [940, 430], [1030, 430], { rel: 'ACK', nc: 'a', lab: 'ACK', click: 'ACK', dk: 'ACKa', ln: 'B32', lp: [0, -14, 'middle'] });
+    Cp(M, 'c', 'VZa', [1030, 430], [1120, 430], { rel: 'VZ', nc: 'a', lab: 'VZ', dk: 'VZa', ln: 'B32', lp: [0, -14, 'middle'] });
+    W(M, [1120, 430], [1180, 430], 'B32', [], { nm: 'Latching and Gate 입력 ⓐ' });
+    M.src.push(nd(M, [900, 500])); M.deco += tx(894, 504, 'B32', 'tiny', 'end');
+    Cp(M, 'c', 'Y2b', [900, 500], [1000, 500], { rel: 'YARD2', nc: 'b', lab: 'YARD2', dk: 'Y2b', ln: 'B32', lp: [0, -14, 'middle'] });
+    W(M, [1000, 500], [1020, 500], 'B32', [], { nm: 'YARD2(b) 뒤' });
+    Cp(M, 'c', 'SCb', [1020, 500], [1120, 500], { rel: 'SC', nc: 'b', lab: 'SC', dk: 'SCb', ln: 'B32', lp: [0, -14, 'middle'] });
+    W(M, [1020, 500], [1020, 550], 'B32', [], { nm: 'YARD2(b) 뒤' });
+    Cp(M, 'c', 'YCRa2', [1020, 550], [1120, 550], { rel: 'YCR', nc: 'a', lab: 'YCR', dk: 'YCRa', ln: 'B32', lp: [0, 28, 'middle'] });
+    W(M, [1120, 550], [1120, 500], 'B32', [], { nm: 'Latching and Gate 입력 ⓑ' }); W(M, [1120, 500], [1180, 500], 'B32', [], { nm: 'Latching and Gate 입력 ⓑ' });
+    M.src.push(nd(M, [1230, 410])); M.deco += tx(1238, 414, 'B32', 'tiny');
+    Cp(M, 'gate', 'LAG', [1230, 410], [1230, 570], { box: [1180, 420, 100, 120], hw: 60, t: 'Latching|and|Gate', ln: 'B32', dk: 'LAG',
+      fn: s => s.pow !== false && ssIn(s, '1180,500') && (ssIn(s, '1180,430') || s.R.SS.on) });
+    W(M, [1230, 570], [1320, 570], 'B32', [], { nm: 'Latching and Gate 출력' });
+    Cp(M, 'coil', 'CSS', [1320, 570], [1420, 570], { rel: 'SS', lab: 'SS', dk: 'SSc', ln: 'B32' });
+    W(M, [1420, 570], [1440, 570], 'N32', [], { nm: 'N32' }); GN(M, [1440, 570]);
+    W(M, [900, 500], [900, 590], 'B32', [], { nm: 'B32' });
+    Cp(M, 'c', 'Y2a', [900, 590], [1010, 590], { rel: 'YARD2', nc: 'a', lab: 'YARD2', dk: 'Y2a', ln: 'B32', lp: [0, 28, 'middle'] });
+    W(M, [1010, 590], [1050, 590], 'B32', [], { nm: 'YARD1 코일 쪽' });
+    Cp(M, 'coil', 'CY1', [1050, 590], [1150, 590], { rel: 'YARD1', lab: 'YARD1', dk: 'Y1c', ln: 'B32', lp: [0, 28, 'middle'] });
+    W(M, [1150, 590], [1170, 590], 'N32', [], { nm: 'N32' }); GN(M, [1170, 590]);
+    // 기능 구역 표시 (상황마다 관련 구역이 밝아짐)
+    Object.entries(A46HL).forEach(([k, [x, y, w, h, t]]) => { M.deco += `<g data-hl="${k}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="8" style="fill:none;stroke:#3b4249;stroke-width:1.2;stroke-dasharray:6 5"/><circle cx="${x}" cy="${y}" r="10" style="fill:#0b0d0f;stroke:#5b636b;stroke-width:1.2"/><text x="${x}" y="${y + 4}" class="tiny" text-anchor="middle" style="fill:#8a939b">${t[0]}</text></g>`; });
+    M.deco += aduSvg('ckadu', 1520, 620, 44, '');
+    M.deco += `<text id="ckatcst" x="380" y="44" class="tiny"></text>`;
+    driveBtns(M, 1060, 640);
+  },
+  paint(s) {
+    atcPaint2(s);
+    const r = s.root; if (!r) return;
+    const hl = s.sc.hl || [];
+    r.querySelectorAll('[data-hl]').forEach(g => { const on = hl.includes(g.dataset.hl), [b, c, t] = g.children; b.style.stroke = on ? '#ffcf5a' : '#3b4249'; b.style.strokeWidth = on ? 2 : 1.2; c.style.stroke = on ? '#ffcf5a' : '#5b636b'; t.style.fill = on ? '#ffcf5a' : '#8a939b'; });
+    const rx = rxCode(s), vp = vpOf(s), vs = vpShow(s);
+    r.querySelectorAll('[data-txl]').forEach(l => { const on = l.dataset.txl === s.code; l.style.stroke = on ? (rx === s.code ? '#5aa9ff' : '#8a939b') : '#3b4f6b'; });
+    r.querySelectorAll('[data-g46]').forEach(t => { const on = +t.dataset.g46 === vs; t.style.fill = on ? '#ffcf5a' : '#8a939b'; t.style.fontWeight = on ? '700' : '400'; });
+    const q = id => r.querySelector('#' + id);
+    if (q('ckvp46')) { q('ckvp46').textContent = `Vp ${vp || 0}${vp ? '' : ' (정지)'}`; q('ckvt46').textContent = `Vt ${s.vt.toFixed(0)} km/h`; q('ckcmp46').textContent = s.cmp ? 'Vp > Vt 출력 ON' : 'Vp ≤ Vt 출력 OFF'; q('ckcmp46').style.fill = s.cmp ? GRN : RED; }
+  },
+});
 
 /* =========================================================
    기호 (교재 2장 기준)
@@ -1402,7 +2132,10 @@ function symbol(s, e) {
     }
     case 'ri': break;
     case 'coil': {
-      const c = cur ? GRN : (s.fault.has(e.id) ? RED : INK);
+      const Rm = e.rel && s.R[e.rel], mn = Rm && Rm.man != null;
+      const cp = cur && (!e.pol || ((s.Vn || {})[e.a] || 0) - ((s.Vn || {})[e.b] || 0) > 0.5);
+      const c = (mn ? Rm.on : cp) ? GRN : (s.fault.has(e.id) ? RED : INK);
+      if (mn) { const q = P(0, -30); h += `<text x="${f(q[0])}" y="${f(q[1])}" class="tiny" text-anchor="middle" style="fill:#ff9f4d">손 ${Rm.on ? '여자' : '무여자'}</text>`; }
       h += Cc(-18, 0, 4.5, term) + Cc(18, 0, 4.5, term) + Pd([['M', -15, -3], ['L', -8, -16], ['L', 0, -7], ['L', 8, -16], ['L', 15, -3]], c, 2.2);
       if (s.fault.has(e.id)) h += L(-6, -22, 6, -2, RED, 2) + L(6, -22, -6, -2, RED, 2);
       break;
@@ -1450,6 +2183,7 @@ function symbol(s, e) {
     }
     case 'jp': h += Cc(-13, 0, 4.5, INK) + Cc(13, 0, 4.5, INK); break;
     case 'sw': {
+      if (e.grp) { h += Cc(-13, 0, 5, term) + Cc(13, 0, 5, term) + (on ? L(-9, -3, 15, -6, lit ? col : INK, 2.4) : L(-9, -3, 8, -26, e.inv ? INK : RED, 2.4)); break; }
       const ok = s.st[e.id];
       h += Cc(-13, 0, 5, term) + Cc(13, 0, 5, term) + (ok ? L(-9, -3, 15, -6, lit ? col : INK, 2.4) : L(-9, -3, 8, -26, RED, 2.4));
       break;
@@ -1463,6 +2197,13 @@ function symbol(s, e) {
     case 'flt': {
       const c = on && lit ? (e.fc || col) : INK, a = P(-26, -16), b = P(26, 16);
       h += `<rect x="${f(Math.min(a[0], b[0]))}" y="${f(Math.min(a[1], b[1]))}" width="${f(Math.abs(b[0] - a[0]))}" height="${f(Math.abs(b[1] - a[1]))}" style="fill:${on && lit ? 'rgba(255,207,90,.18)' : '#0b0d0f'};stroke:${c};stroke-width:2"/>` + `<text x="${cx}" y="${cy + 6}" class="lbl b" text-anchor="middle" style="fill:${on && lit ? YEL : '#c9d1d9'}">${e.f}</text>`;
+      break;
+    }
+    case 'gate': case 'td': {
+      const [bx, by, bw, bh] = e.box, c = on ? (e.k === 'td' ? '#5aa9ff' : GRN) : '#8a939b', ls = (e.t || '').split('|');
+      h += `<rect x="${bx}" y="${by}" width="${bw}" height="${bh}" rx="4" style="fill:${on ? 'rgba(95,211,141,.14)' : (e.fill || '#121518')};stroke:${c};stroke-width:1.8"/>`;
+      ls.forEach((t, i) => { h += `<text x="${bx + bw / 2}" y="${by + bh / 2 + 5 + (i - (ls.length - 1) / 2) * 17}" class="tiny" text-anchor="middle" style="fill:${on ? GRN : INK}">${t}</text>`; });
+      if (e.k === 'td' && !on && s.gt[e.id] > 0) h += `<rect x="${bx + 4}" y="${by + bh - 7}" width="${((bw - 8) * Math.min(1, s.gt[e.id] / e.td)).toFixed(1)}" height="4" style="fill:#5aa9ff"/>`;
       break;
     }
     case 'bz': {
@@ -1508,7 +2249,8 @@ function conducts(s, e) {
     case 'c': case 'mx': { const r = s.R[e.rel].on; return e.nc === 'a' ? r : !r; }
     case 'mc': return s.R[e.rel].on;
     case 'ld': case 'bz': return true;
-    case 'sw': return !!s.st[e.id];
+    case 'sw': { const v = !!s.st[e.grp || e.id]; return e.inv ? !v : v; }
+    case 'gate': case 'td': return !!(s.gs && s.gs[e.id]);
     case 'flt': return s.code === e.f;
     case 'ms': return e.pos.includes(s.st.MS);
     default: return false;
@@ -1609,17 +2351,20 @@ function initSim(fk, sk, root) {
     if (e.k === 'bk' || e.k === 'pb') s.st[e.grp || e.id] = false;
     if (e.k === 'ads' && !(e.grp in s.st)) s.st[e.grp] = sc.ads || F.ads || 'DC';
     if (e.k === 'pan') s.st[e.id] = !sc.panDown;
-    if (e.k === 'sw') s.st[e.id] = !(sc.off || []).includes(e.id);
+    if (e.k === 'sw') s.st[e.grp || e.id] = !(sc.off || []).includes(e.grp || e.id);
   });
   if (M.E.some(e => e.k === 'ms')) s.st.MS = sc.ms || F.ms || 'F';
   s.code = sc.code != null ? sc.code : F.code;
   if (F.init) F.init(s);
   if (F.air) s.acmgClosed = s.fault.has('ACMG') || s.P1 < 7.5;
+  s.gs = {}; s.gt = {}; if (F.man) manMark(M);
   // 처음 상태는 바로 맞춰 둠 (애니메이션 없이)
-  for (let n = 0; n < 12; n++) {
+  for (let n = 0; n < 24; n++) {
     const r = solve(s); s.lit = r.lit; s.cur = r.cur; s.Vn = r.V;
     let ch = false;
+    if (gateSet(s, 0, true)) continue;
     Object.entries(s.R).forEach(([k, R]) => { if (R.ext) return; const want = wantOf(s, k, R, r.cur); if (want !== R.on) { R.on = want; ch = true; } });
+    if (F.settle && F.settle(s)) ch = true;
     if (!ch) break;
   }
   s.lit.forEach((v, e) => s.vis[e.i] = { st: 'on', rev: v.from === e.b });
@@ -1640,14 +2385,46 @@ function attach(s, root) {
 }
 // 계전기가 되고 싶은 상태: 보통 계전기 = 코일 전류, Keep Relay = (C) 코일로 Set · (O) 코일로 Reset, 둘 다 없으면 그대로
 function wantOf(s, k, R, cur) {
+  if (R.man != null) return R.man;
   const cs = s.M.E.filter(e => e.k === 'coil' && e.rel === k);
   if (!R.keep) return cs.some(e => cur.has(e));
   if (R.air && s.fault.has('AIR')) return R.on;
-  const o = cs.some(e => e.kr === 'O' && cur.has(e)), c = cs.some(e => e.kr === 'C' && cur.has(e));
+  const pos = e => cur.has(e) && (!e.pol || ((s.Vn || {})[e.a] || 0) - ((s.Vn || {})[e.b] || 0) > 0.5);
+  const o = cs.some(e => e.kr === 'O' && pos(e)), c = cs.some(e => e.kr === 'C' && pos(e));
   return o ? false : c ? true : R.on;
 }
 const rTxt = R => R.on ? (R.t1 || '여자') : (R.t0 || '무여자');
 function logEv(s, t) { s.log.unshift(t); s.log.length = Math.min(s.log.length, 4); }
+// ---- 직접 조작 (신호 탭 ATC 그림): 코일을 누르면 여자/무여자, 코일이 그림에 없으면 접점을 눌러 계전기를 바꿈 ----
+function manMark(M) {
+  const has = new Set(M.E.filter(e => e.k === 'coil' && e.rel).map(e => e.rel));
+  M.E.forEach(e => {
+    if (e.click || !e.rel) return;
+    if (e.k === 'coil' || ((e.k === 'c' || e.k === 'mx') && !has.has(e.rel))) { e.click = 1; e.man = 1; }
+  });
+}
+function manToggle(s, e) {
+  const R = s.R[e.rel]; if (!R) return;
+  const want = !R.on; R.man = null;
+  const auto = R.ext ? (R.sync && s.F.sync ? s.F.sync(s, e.rel, R) : null) : wantOf(s, e.rel, R, s.cur);
+  R.man = auto === want ? null : want; R.on = want; R.pend = null;
+  logEv(s, `${R.nm} 직접 ${want ? '여자' : '무여자'}${R.man == null ? '' : ' (손으로 고정 · 다시 누르면 풀림)'}`);
+  update(s);
+}
+// 논리 기기 (Latching and Gate · 속도비교기 출력 · 감속계기) 와 시한 기기 (3초 Time Delay)
+function gateSet(s, dt, init) {
+  let ch = false;
+  s.M.E.forEach(e => {
+    if (e.k !== 'gate' && e.k !== 'td') return;
+    let want;
+    if (e.k === 'td') {
+      const inV = (s.Vn && s.Vn[e.a] || 0) > 3;
+      if (init) { want = inV; s.gt[e.id] = inV ? e.td : 0; } else { s.gt[e.id] = inV ? (s.gt[e.id] || 0) + dt : 0; want = s.gt[e.id] >= e.td; }
+    } else want = !!e.fn(s);
+    if (want !== !!s.gs[e.id]) { s.gs[e.id] = want; ch = true; if (!init && e.t) logEv(s, `${e.t.replace(/\|/g, ' ')} ${want ? (e.k === 'td' ? e.td + '초 지남 → 출력' : '출력 ON') : '출력 OFF'}`); }
+  });
+  return ch;
+}
 function update(s) {
   const r = solve(s), now = s.T, M = s.M;
   const newOn = [], newOff = [];
@@ -1770,7 +2547,7 @@ function syncSyms(s) {
 
 /* ---------- 그리기 ---------- */
 function render(fk, sk) {
-  const F = FIGS[fk], M = Mk(); F.build(M); prep(M);
+  const F = FIGS[fk], M = Mk(); F.build(M); prep(M); if (F.man) manMark(M);
   const sc = F.sc[sk] || F.sc[F.def];
   let h = `<g id="ckroot" data-key="${fk}:${sk}">`;
   h += `<text x="20" y="22" class="tiny dim">${F.title} — 교재 그림을 2장 기호로 다시 그림 · 점선 테두리 기기는 눌러서 조작</text>`;
@@ -1807,6 +2584,8 @@ function render(fk, sk) {
 function act(s, id, how) {
   const e = s.M.E.find(x => x.id === id); if (!e) return;
   if (s.F.act && s.F.act(s, e, how)) return;
+  if (e.man && how === 'down') { manToggle(s, e); return; }
+  if (e.k === 'sw' && e.grp) { if (how !== 'down') return; s.st[e.grp] = !s.st[e.grp]; logEv(s, `${e.grp} ${s.st[e.grp] ? '정상 위치' : '차단 취급'}`); update(s); return; }
   if (e.k === 'ms') { if (how !== 'down') return; const o = ['OFF', 'F', 'N', 'R']; s.st.MS = o[(o.indexOf(s.st.MS) + 1) % 4]; logEv(s, `역전 핸들(MS) → ${s.st.MS} 위치`); update(s); return; }
   if (e.k === 'sw') { if (how !== 'down') return; s.st[id] = !s.st[id]; logEv(s, `${e.lab} ${s.st[id] ? '정상 (연결)' : '개방 (차단)'}`); update(s); return; }
   if (e.k === 'pb') {
@@ -1880,7 +2659,7 @@ function loop(ts) {
     else if (!k.startsWith(s.fk + ':')) lastCmd = S.ckc;
   }
   const sp = +(S.ckspd || '1'); const dt = dtR * (isNaN(sp) ? 1 : sp);
-  SIM.T += dt; tickEvents(SIM); if (SIM.F.air) airTick(SIM, dt); if (SIM.F.tick && dt) SIM.F.tick(SIM, dt); frame(SIM);
+  SIM.T += dt; tickEvents(SIM); if (SIM.F.air) airTick(SIM, dt); if (dt && gateSet(SIM, dt)) update(SIM); if (SIM.F.tick && dt) SIM.F.tick(SIM, dt); frame(SIM);
   if (POP && ts - (POP.tr || 0) > 150) { POP.tr = ts; refreshPop(SIM); }
   if (dt && Math.floor(SIM.T * 4) !== Math.floor((SIM.T - dt) * 4) && SIM.meterEl && SIM.F.meter) SIM.meterEl.innerHTML = SIM.F.meter(SIM);
 }
@@ -2021,12 +2800,14 @@ Object.assign(DESC, {
   BtnN: ['타행 · 제동 핸들 완해', '운전 취급 (그림에 없음)', '노치를 끄고 제동 핸들을 완해 위치로. ACK 무여자.'],
   BtnB: ['제동 핸들 1~7단 (확인 제동)', '운전 취급 (그림에 없음)', '제동 핸들 1~7단(S5 접점) → ACK 여자. 속도 초과 경보가 멈추고, 지시속도 아래로 떨어지면 ACK(a)로 US가 다시 여자돼요.'],
 });
-const KIND = { ld: '장치', flt: '판독기 (코드 주파수 필터)', ms: '주간제어기(역전 핸들) 캠 접점', sw: '스위치', bz: '경보 (Alarm)', btn: '운전 취급', c: '연동 (계전기 접점)', nfb: '회로 차단기', lgs: 'LGS 및 접지', pb: '푸시버튼 스위치', mc: '전자 접촉기 주 접점', coil: '계전기 · 접촉기 코일', lamp: '표시등', d: '다이오드', mot: '전동기', res: '저항', bk: '제동 제어기 접점', bat: '축전지', acmg: '조압기 (압력 스위치)', siv: '정지형 인버터', vm: '전압계', ads: '선택 스위치', mx: '기계적 보조 접점', pan: '팬터그래프', ptp: '계기용 변압기 1차', pts: '계기용 변압기 2차', brg: '정류기', cap: '콘덴서' };
+const KIND = { gate: '논리 · 측정 기기', td: '시한 기기 (Time Delay)', ld: '장치', flt: '판독기 (코드 주파수 필터)', ms: '주간제어기(역전 핸들) 캠 접점', sw: '스위치', bz: '경보 (Alarm)', btn: '운전 취급', c: '연동 (계전기 접점)', nfb: '회로 차단기', lgs: 'LGS 및 접지', pb: '푸시버튼 스위치', mc: '전자 접촉기 주 접점', coil: '계전기 · 접촉기 코일', lamp: '표시등', d: '다이오드', mot: '전동기', res: '저항', bk: '제동 제어기 접점', bat: '축전지', acmg: '조압기 (압력 스위치)', siv: '정지형 인버터', vm: '전압계', ads: '선택 스위치', mx: '기계적 보조 접점', pan: '팬터그래프', ptp: '계기용 변압기 1차', pts: '계기용 변압기 2차', brg: '정류기', cap: '콘덴서' };
 function stateTxt(s, e) {
   const on = conducts(s, e);
   switch (e.k) {
     case 'nfb': case 'lgs': return s.st[e.id] ? '투입 (ON)' : '<b class="r">차단 (OFF)</b>';
-    case 'sw': return s.st[e.id] ? '정상 (연결)' : '<b class="r">개방 (차단)</b>';
+    case 'sw': return e.grp ? `${e.grp} ${s.st[e.grp] ? '정상 위치' : '<b class="r">차단 취급</b>'} → 이 접점 ${on ? '<b class="g">닫힘</b>' : '열림'}${e.inv ? ' (차단 취급하면 닫히는 우회 접점)' : ''}` : s.st[e.id] ? '정상 (연결)' : '<b class="r">개방 (차단)</b>';
+    case 'gate': return (e.txt && e.txt(s)) || (on ? '<b class="g">출력 ON</b>' : '출력 OFF');
+    case 'td': return on ? `<b class="g">${e.td}초 지남 → 출력</b>` : (s.gt[e.id] > 0 ? `입력 있음 · ${(e.td - s.gt[e.id]).toFixed(1)}초 뒤 출력` : '입력 없음');
     case 'ms': return `역전 핸들(MS) <b>${s.st.MS}</b> 위치 → 이 접점(${e.pos.join(' · ')} 위치에서 닫힘) ${on ? '<b class="g">닫힘</b>' : '열림'}`;
     case 'flt': return on ? `<b class="g">${e.f}Hz 코드와 일치 → 통과</b>` : `지금 코드 ${s.code}Hz → 이 판독기(${e.f}Hz)는 통과 안 함`;
     case 'bz': return s.cur.has(e) ? '<b class="r">경보음 울림 (삐 —)</b>' : '조용함';
@@ -2204,7 +2985,7 @@ if (!document.getElementById('ckcss')) {
 }
 
 /* ---------- 장면 · 목차 ---------- */
-['22', '23', '24', '29', '33', '36', '41', '42', '43', '45', 'a36', 'a40', 'a41', 'a42'].forEach(fk => { SC['ck' + fk] = { cams: { full: [800, 380, 1600] }, sigx: S => V(S, 'ck' + fk), build: S => render(fk, V(S, 'ck' + fk)) }; });
+['22', '23', '24', '29', '33', '36', '41', '42', '43', '45', 'a36', 'a40', 'a41', 'a42', 'a45', 'a46', 'a47', 'a48', 'a49', 'a54', 'a57', 'a60'].forEach(fk => { SC['ck' + fk] = { cams: { full: [800, 380, 1600] }, sigx: S => V(S, 'ck' + fk), build: S => render(fk, V(S, 'ck' + fk)) }; });
 const SET = (fk, sk, c) => { const o = { ['ck' + fk]: sk }; Object.defineProperty(o, 'ckc', { enumerable: true, get: () => `${fk}:${sk}|${c}|${Math.random().toString(36).slice(2, 7)}` }); return o; };
 TABS.splice(TABS.findIndex(t => t.id === 'car') + 1, 0, { id: 'ckt', code: 'CKT', name: '회로도' });
 // ---- ATC (신호 탭, ATS 회로도 다음) ----
@@ -2250,6 +3031,146 @@ const ATCT = [
     ] },
 ];
 { const i = TOPICS.findIndex(t => t.id === 'atsfig'); TOPICS.splice(i < 0 ? TOPICS.length : i + 1, 0, ...ATCT); }
+// ---- ATC 그림 7-45 ~ 7-60 · 7-46 기기 설명 ----
+Object.assign(DESC, {
+  ATCEBRa: ['ATC 비상제동 계전기 연동 ATCEBR(a)', 'ATC Emergency Brake Relay', 'ATCEBR이 여자되어 있으면 닫혀요. B32 → ATCEBR(a) → US(a) → 3초 Time Delay → 상부 코일 (자기유지). 그림 7-60에서는 EMR1 여자 회로(281 → ATCEBR(a) → ATSEBR(b) → EMR1)에 들어가요.'],
+  TD3: ['3초 Time Delay', 'Time Delay', 'US(a)를 거쳐 전기가 들어오고 3초가 지나면 ATCEBR 상부 코일로 출력해요 (교재 그림 7-45).'],
+  EBRu: ['ATCEBR 상부 코일', 'ATCEBR Upper Coil', '운행 중 여자: B32 → ATCEBR(a) → US(a) → 3초 Time Delay → 상부 코일. 정상 운행 때는 상부 코일만 여자돼요.'],
+  EBRl: ['ATCEBR 하부 코일', 'ATCEBR Lower Coil', '기동 시(열차 정지) B32 → VZ(a) → 하부 코일, 속도 초과 때는 BA(a)로 여자돼요. 상부 · 하부 코일이 모두 무여자여야 비상제동이 걸려요.'],
+  BAa: ['제동력 보증 계전기 연동 BA(a)', 'Brake Assurance Relay', '7단 제동 중 감속도 2.4km/h/s 이상이면 BA 여자 → 닫혀 ATCEBR 하부 코일을 여자 → 속도 초과 때 ATC 비상제동이 걸리지 않게 해요.'],
+  BAb: ['제동력 보증 계전기 연동 BA(b)', 'Brake Assurance Relay', 'BA 무여자일 때 닫혀요. 콘덴서 → US(b) → BA(b) → VZ(b) → 하부 코일 길 (회로 해석).'],
+  VZa: ['정지속도 계전기 연동 VZ(a)', 'Zero Velocity Relay', '실제속도 5km/h 이하(열차 정지)에서 VZ 여자 → 닫힘. 기동 시 ATCEBR 하부 코일을 여자시키고, 정지신호 때 확인운전 회로(SS)를 만들어요.'],
+  VZb: ['정지속도 계전기 연동 VZ(b)', 'Zero Velocity Relay', '열차가 움직이면(VZ 무여자) 닫혀요. 콘덴서 쪽 회로 (회로 해석).'],
+  USa2: ['저속도 계전기 연동 US(a)', 'Under Speed Relay', 'US 여자 시 닫혀 콘덴서(4000µF · 9500µF)를 충전해요 (회로 해석).'],
+  C5: ['콘덴서 C5', 'Capacitor', 'ATCEBR 하부 코일과 병렬 (교재 그림 7-45).'],
+  Cbank: ['콘덴서', 'Capacitor', '교재 그림 7-45의 콘덴서(2000µF · 4000µF · 9500µF). 교재에 풀이가 없어 “US가 떨어지면 잠깐 하부 코일을 유지하는 콘덴서”로 해석해 그렸어요.'],
+  DM: ['감속계기', 'Decelero-Meter', '초당 감속도를 측정해 2.4km/h/s 이상이면 BA를 여자시켜요.'],
+  BAc: ['제동력 보증 계전기 BA', 'Brake Assurance Relay', '지시속도 초과로 ATC 상용 7단 제동 시 감속도 2.4km/h/s 이상 확보되면 여자 → ATCEBR 하부 코일 여자 → 비상제동 방지.'],
+  DEC32: ['3.2 판독기', 'Decoder 3.2', '궤도회로 3.2Hz(구내 운전 경계) 코드를 받으면 YARD2 상부 코일을 여자시켜요.'],
+  DEC: ['판독기', 'Decoder', '수신기가 받은 코드(990Hz가 1초에 켜졌다 꺼지는 횟수)와 같은 판독기만 통과 → 해당 지시속도 계전기 여자.'],
+  Y2u: ['YARD2 상부 코일', 'YARD2 (구내 운전)', '3.2Hz 수신 → 3.2 Decoder → 상부 코일 → YARD2 여자 (유지 계전기, 전원이 끊겨도 유지).'],
+  Y2l: ['YARD2 하부 코일', 'YARD2 (구내 운전)', '본선 지시속도 수신 → SC 여자 → B32 → SC(a) → 하부 코일 → YARD2 무여자.'],
+  Y2a: ['구내 운전 계전기 연동 YARD2(a)', 'YARD2', 'YARD2 여자 시 닫혀요.'], Y2b: ['구내 운전 계전기 연동 YARD2(b)', 'YARD2', 'YARD2 무여자(본선) 일 때 닫혀요 → SS 입력 ⓑ.'],
+  Y1a: ['YARD1 연동 (a)', 'YARD1', 'YARD2에 의해 YARD1이 여자되면 닫혀요. SC(b) → YARD2(a) → YARD1(a) → −20V → 후부 차 YARD2 여자.'],
+  Y1c: ['YARD1 코일', 'YARD1', 'YARD2(a)로 여자돼요 (YARD2에 의하여 YARD1 계전기도 여자).'],
+  REAR: ['후부 TC차 YARD2 (Y선)', 'Y선 인통선', 'Y선 전압이 B32(SC(a))면 후부 YARD2 무여자, −20V(SC(b) · YARD2(a) · YARD1(a))면 후부 YARD2 여자 → 전·후부가 동시에 여자 · 무여자.'],
+  RST: ['Restore 스위치', 'Restore Switch', '차량기지 구내에서 기동 시 YARD가 현시되지 않으면 ATC Rack의 Restore 스위치를 눌러 전·후부 YARD2를 여자시켜요.'],
+  CodeBtn: ['궤도회로 코드', 'Track Code', '눌러서 궤도회로에 지시속도 코드를 보내요 (Pick Up Coil → 수신기 → 판독기).'],
+  TxBtn: ['궤도회로에 코드 보내기', 'Track Code', '15(정지 신호 · 코드 없음) · 25 구내(3.2Hz) · 25 본선(5.0) · 40(6.6) · 60(8.6) · 70(10.8) · 80(13.6) · 100(20.4) · YCR(16.8Hz). 누르면 Pick Up Coil이 그 코드에 반응해요.'],
+  Ka: ['지시속도 계전기 연동 (a)', 'Speed Relay', '해당 판독기로 지시속도 계전기가 여자되면 닫혀 SC를 여자시켜요.'],
+  Kc: ['지시속도 계전기', 'Speed Relay (KPH)', '판독기 출력으로 여자 → a접점으로 Speed GATE · SC 회로.'],
+  YCRa: ['YCR 연동 (a)', 'YARD Cancel Relay', '16.8Hz 수신으로 YCR 여자 → 닫힘 → SC 여자 · SS 입력 ⓑ.'],
+  YCRc: ['YCR (YARD Cancel Relay)', 'YARD Cancel Relay', '16.8Hz 수신 → 여자 → SC 여자로 YARD2 무여자 → SS 여자 → ADU 15km/h(정지 신호). Y선 진로 미개통 · 차량기지 입고 중 정지신호 때 안전 확보.'],
+  SCc: ['지시속도 계전기 SC', 'Speed Command Relay', '본선 지시속도 신호가 있으면 여자 → YARD2 무여자 · 정상 운전. 지시속도가 없으면 무여자 → SS 여자 회로 → 확인 운전.'],
+  SCa: ['SC 연동 (a)', 'Speed Command Relay', 'SC 여자 시 B32 → SC(a) → YARD2 하부 코일 · Y선(후부 차).'],
+  SCb: ['SC 연동 (b)', 'Speed Command Relay', 'SC 무여자 시 닫혀요 → YARD2 여자 회로(−20V) / SS 입력 ⓑ.'],
+  LAG: ['Latching and Gate', 'Latching AND Gate', 'ⓐ ACK 여자 · VZ 여자 와 ⓑ YARD2 무여자 · SC 무여자(또는 YCR 여자)가 모두 들어오면 SS 여자. 한 번 여자되면 ⓑ만 있어도 유지.'],
+  SSc: ['정지 후 진행 계전기 SS', 'Stop and Proceed', '정지 신호로 정차 후 확인 제동 → 여자 → 속도비교기에 15km/h · ADU 15km/h · 8초 Alarm.'],
+  SSa: ['SS 연동 (a) → 15', 'Stop and Proceed', 'SS 여자 시 15km/h를 속도비교기 · ADU에 입력.'], SSb: ['SS 연동 (b) → Stop', 'Stop and Proceed', 'SS 무여자 시 닫혀요 (Stop 표시 쪽).'],
+  SSa8: ['SS 연동 (a) → 8초 Alarm', 'Stop and Proceed', 'Time Regulator(Time 조정기) → SS(a) → 8초 Alarm 경보.'],
+  ALM8: ['8초 Alarm', 'Alarm', 'SS 여자 시 Time 조정기에 의한 8초 Alarm 경보 동작.'],
+  FDR: ['FDR (전·후진 제어기 “F”)', 'Forward Relay', '전·후진 제어기가 F(전진)일 때 닫혀 수신기에 B32를 보내요.'],
+  ATCCOS2: ['ATCCOS (수신기 전원)', 'ATC Cut-Out Switch', '차단하면 수신기 전원이 끊겨 지시속도 “0” → ADU 15km/h · 8초 Alarm.'],
+  ATCCOS3: ['ATCCOS (ATCSBR 회로)', 'ATC Cut-Out Switch', '차단하면 ATCSBR 여자 회로가 끊겨 지시속도를 넘어도 ATC 상용 7단 제동이 걸리지 않아요.'],
+  ATCCOSbp: ['ATCCOS By-Pass 접점', 'ATC Cut-Out Switch', '평상시 열림. 차단 취급하면 닫혀 BR(동력운전) 또는 EMR1(비상제동 회로) 을 우회해서 여자시켜요.'],
+  BVN1: ['BVN1', 'NFB', '103선 → BVN1 → 281선 (TC차). 비상제동 회로 · 동력운전 · ATC 상용제동 회로 전원.'],
+  USb2: ['저속도 계전기 연동 US(b)', 'Under Speed Relay', '지시속도 초과(US 무여자) 시 닫혀 ATCSBR을 여자시켜요.'],
+  EBR2: ['EBR2 연동 (a)', 'Emergency Brake Relay 2', '비상제동 Loop가 정상이면 여자 → 닫힘 (6장).'],
+  BRc: ['BR 계전기', 'BR', '동력운전 회로를 구성하는 계전기. US(a) · BA(b)로 여자, ATCCOS 차단 시 By-Pass로 여자.'],
+  ATCR3: ['ATCR3 연동 (a)', 'ATC Relay 3', 'ATC 구간(ATS/ATC 절환 ATC 위치)에서 여자 → 닫힘.'],
+  ATSR3: ['ATSR3 연동 (a)', 'ATS Relay 3', 'ATS 구간에서 여자. 6장 본문 · 그림 7-28: CgSRR(b) → CNSR(b) → ATSR3(a) 우회로. 교재 그림 7-60에는 이 자리를 ATCR3로 적었어요.'],
+  CgSRR: ['CgSRR (절환신호 보조계전기)', 'Change Signal Relay', 'ATS/ATC 절환 때 동작 (2.7). 평상시 무여자 → b접점 닫힘.'], CNSR: ['CNSR (정상신호 계전기)', 'Normal Signal Relay', 'ATC 절환 때 동작 (2.7). 평상시 무여자 → b접점 닫힘.'],
+  ATSEBR: ['ATSEBR (ATS 비상제동 계전기) 연동 (b)', 'ATS Emergency Brake Relay', '103선 → BVN1 → HCR1(a) → ATCEBR(a) → ATSEBR(b) → EMR1 (6장).'],
+  ATSCOS: ['ATSCOS', 'ATS Cut-Out Switch', '차단 취급하면 닫혀 ATSEBR을 우회해요.'],
+  EMR1c: ['EMR1', 'Emergency Magnet Relay 1', '비상제동 회로 계전기. 무여자 → 비상제동.'],
+  ATCSBRc: ['ATCSBR (ATC 상용제동 계전기)', 'ATC Service Brake Relay', '지시속도 초과(US 무여자) → US(b) → ATCCOS → ATCR3(a) → 여자 → 27 · 28 · 29선 → ATC 상용 7단 제동.'],
+  ATCSBRa: ['ATCSBR 연동 (a)', 'ATC Service Brake Relay', 'ATCSBR 여자 → 281선을 27 · 28 · 29선(제동 지령)으로 연결 → 7단 제동.'],
+  BH: ['B.H (제동핸들)', 'Brake Handle', '제동 1~7단 위치에서 27 · 28 · 29선 제동 지령.'],
+});
+Object.assign(window.OVCTL, {
+  cka45: { scene: 'cka45', label: '상황', def: 'run', opts: [['run', '정상 운행 (처음)'], ['start', '기동 (정지)'], ['over', '속도 초과 · BA'], ['weak', '제동력 부족'], ['psn', 'ATCPSN 차단']] },
+  cka47: { scene: 'cka47', label: '상황', def: 'main', opts: [['main', '본선 (처음)'], ['yard', '구내 경계 3.2Hz'], ['enter', '본선 진입'], ['rst', 'Restore']] },
+  cka48: { scene: 'cka48', label: '상황', def: 'main', opts: [['main', '본선 60 (처음)'], ['stop', '정지 신호'], ['yard', '구내 → 본선'], ['ycr', 'YCR 수신']] },
+  cka49: { scene: 'cka49', label: '상황', def: 'stop', opts: [['stop', '정지 신호 → 정차 (처음)'], ['ycr', 'Y선 YCR'], ['proc', '확인 운전 → 본선'], ['yard', '구내 운전']] },
+  cka54: { scene: 'cka54', label: '상황', def: 'run', opts: [['run', '정상 (처음)'], ['over', '지시속도 초과'], ['noack', '확인 제동 안 함'], ['ss', '확인 운전 · 8초 경보']] },
+  cka57: { scene: 'cka57', label: '상황', def: 'y', opts: [['y', 'Y선 · YCR (처음)'], ['main', '진로 개통 · 80'], ['run', '본선 100']] },
+  cka60: { scene: 'cka60', label: '상황', def: 'ok', opts: [['ok', '정상 (처음)'], ['over', '속도 초과'], ['cos', 'ATCCOS 차단'], ['cosrun', '차단 운전'], ['psn', 'ATCPSN 차단']] },
+  cka46: { scene: 'cka46', label: '상황', def: 'main', opts: [['main', '본선 60 (처음)'], ['start', '기동'], ['over', '속도 초과'], ['stop', '정지 신호 · 확인 운전'], ['yard', '구내 운전'], ['ycr', 'YCR'], ['cos', 'ATCCOS 차단']] },
+});
+const ATCT2 = [
+  { id: 'cka45', tab: 'sig', ic: 'EBR', name: 'ATCEBR 여자회로 (그림 7-45)', scene: 'cka45', ctl: ['ov_cka45', 'ov_ckspd', 'ov_ckrst'], pins: [], no3d: true,
+    steps: [
+      { at: [800, 300], set: SET('a45', 'start', 'reset'), cap: '<b>ATCEBR(ATC 비상제동 계전기)</b>는 상부 · 하부 <b>코일 2개</b>, 둘 다 무여자여야 비상제동. 기동 시 열차 정지 → <b>B32 → VZ(a) → 하부 코일</b> 여자 (VZ는 5km/h 이하에서 여자)', dur: 8000, focus: [] },
+      { at: [800, 300], set: SET('a45', 'start', 'mode:x:B'), cap: '제동 핸들 1~7단 → ACK → <b>US 여자</b> → <b>B32 → ATCEBR(a) → US(a) → 3초 Time Delay → 상부 코일</b>', dur: 8000, focus: [] },
+      { at: [800, 300], set: SET('a45', 'start', 'mode:x:P'), cap: '역행 → 5km/h 이상이면 <b>VZ 무여자</b> → 하부 코일 무여자. 상부 코일은 <b>ATCEBR 자기 연동</b>으로 자기유지 → 정상 운행', dur: 9000, focus: [] },
+      { at: [800, 300], set: SET('a45', 'over', 'reset'), cap: '지시속도 초과 → <b>US 무여자</b> → 상부 코일 무여자 · <b>ATC 상용 7단 제동</b>. 그동안 콘덴서가 <b>US(b) → BA(b) → VZ(b)</b>로 하부 코일을 잠깐 유지해요 (교재에 풀이가 없어 회로로 해석)', dur: 8000, focus: [] },
+      { at: [800, 300], set: SET('a45', 'over', 'none'), cap: '감속도 <b>2.4km/h/s 이상</b> → 감속계기 → <b>BA 여자</b> → <b>ATCEBR(a) → BA(a) → 하부 코일</b> → 비상제동 안 걸림', dur: 8000, focus: [] },
+      { at: [800, 300], set: SET('a45', 'weak', 'reset'), cap: '제동력 부족: <b>3초 이내 감속도 2.4km/h/s 미달</b> → BA 무여자 → 두 코일 모두 무여자 → <b>ATCEBR 무여자 → 비상제동</b> (안전 Loop 차단 → EBV 무여자)', dur: 10000, focus: [] },
+      { at: [800, 300], set: SET('a45', 'psn', 'reset'), cap: '<b>ATCN · ATCPSN 차단</b> → B32 없음 → ATCEBR 무여자 → 비상제동 · ADU 무현시. 그림의 ATCPSN을 눌러 다시 투입해 보세요. 코일 · 접점을 눌러 직접 여자/무여자도 바꿀 수 있어요', dur: 8000, focus: [] },
+    ] },
+  { id: 'cka47', tab: 'sig', ic: 'YD2', name: 'YARD2 계전기 여자회로 (그림 7-47)', scene: 'cka47', ctl: ['ov_cka47', 'ov_ckspd', 'ov_ckrst'], pins: [], no3d: true,
+    steps: [
+      { at: [700, 300], set: SET('a47', 'main', 'reset'), cap: '<b>YARD2(구내 운전 계전기)</b>는 상부 · 하부 코일의 <b>유지 계전기</b>: 한 번 여자되면 전원이 끊겨도 유지, 전·후부가 동시에 여자 · 무여자. 지금은 본선 → SC 여자 · YARD2 무여자', dur: 8000, focus: [] },
+      { at: [700, 300], set: SET('a47', 'main', 'code:3.2'), cap: '본선과 구내 경계 지점에서 <b>3.2Hz</b> 수신 → <b>B32 → 3.2 Decoder → YARD2 상부 코일</b> 여자 → YARD1도 여자 → ADU <b>YARD등 · 25km/h</b>', dur: 8000, focus: [] },
+      { at: [700, 300], set: SET('a47', 'main', 'none'), cap: '<b>SC(b) → YARD2(a) → YARD1(a) → −20V(Time Regulator)</b> 회로 → Y선 → <b>후부 차 YARD2도 여자</b>', dur: 8000, focus: [] },
+      { at: [700, 300], set: SET('a47', 'main', 'code:6.6'), cap: '본선 진입 → 본선 지시속도 수신 → <b>SC 여자 → B32 → SC(a) → YARD2 하부 코일</b> → YARD2 무여자, 인통선 Y선으로 <b>후부 차 YARD2도 무여자</b>', dur: 8000, focus: [] },
+      { at: [700, 300], set: SET('a47', 'rst', 'reset'), cap: '차량기지 구내에서 기동 시 YARD가 현시되지 않으면 ATC Rack의 <b>Restore</b> 스위치 → 전·후부 YARD2 여자. 그림의 <b>Restore</b>를 눌러 보세요', dur: 8000, focus: [] },
+    ] },
+  { id: 'cka48', tab: 'sig', ic: 'SC', name: 'SC 계전기 여자회로 (그림 7-48)', scene: 'cka48', ctl: ['ov_cka48', 'ov_ckspd', 'ov_ckrst'], pins: [], no3d: true,
+    steps: [
+      { at: [700, 300], set: SET('a48', 'main', 'reset'), cap: '<b>SC(지시속도 계전기)</b>: <b>B32 → 25KPH ∥ 40 ∥ 60 ∥ 70 ∥ 80KPH ∥ YCR (a접점) → SC → N32</b>. 본선 지시속도 신호가 있으면 여자 → YARD2 무여자 · 정상 운전', dur: 8000, focus: [] },
+      { at: [700, 300], set: SET('a48', 'main', 'code:0'), cap: '본선 지시속도가 없으면(정지 신호) <b>SC 무여자</b> → 정지신호 계전기 <b>SS</b> 여자 회로 → 확인 운전 (그림 7-49)', dur: 7000, focus: [] },
+      { at: [700, 300], set: SET('a48', 'yard', 'reset'), cap: '구내 운전(YARD2 여자) 중 본선 지시속도 수신 → <b>SC 여자 → SC(a) → YARD2 하부 코일</b> → YARD2 무여자 · Y선으로 후부 차도 무여자', dur: 8000, focus: [] },
+      { at: [700, 300], set: SET('a48', 'yard', 'none'), cap: '구내 운전 때는 SC가 <b>무여자</b>인 상태에서 전·후부 YARD2 여자 회로(SC(b) → YARD2(a) → YARD1(a) → −20V)를 만들어요. 직접 해 보세요: 아래 코드 버튼, 접점 · 코일을 눌러요', dur: 8000, focus: [] },
+    ] },
+  { id: 'cka49', tab: 'sig', ic: 'SS', name: 'SS 계전기 여자회로 (그림 7-49)', scene: 'cka49', ctl: ['ov_cka49', 'ov_ckspd', 'ov_ckrst'], pins: [], no3d: true,
+    steps: [
+      { at: [800, 300], set: SET('a49', 'stop', 'reset'), cap: '본선 운행 중 <b>정지 신호(지시속도 없음)</b> → 속도 초과로 <b>ATC 상용 7단 제동</b> → 열차 정차. SS는 2가지 조건이 모두 있어야 여자하는 <b>AND Gate</b> 회로', dur: 12000, focus: [] },
+      { at: [800, 300], set: SET('a49', 'stop', 'mode:x:B'), cap: '정차 후 <b>확인 제동(1~7단)</b> → ⓐ <b>ACK 여자 · VZ 여자</b>, ⓑ <b>YARD2 무여자 · SC 무여자</b> → <b>Latching and Gate → SS 여자</b> → ADU 15km/h · 8초 Alarm', dur: 9000, focus: [] },
+      { at: [800, 300], set: SET('a49', 'stop', 'mode:x:N'), cap: 'SS는 일단 여자되면 ⓐ 없이 <b>ⓑ만으로 유지</b> → 제동 핸들을 풀어도 유지 → <b>SS(a) → 15</b> (속도비교기 · ADU 15km/h) 확인 운전', dur: 8000, focus: [] },
+      { at: [800, 300], set: SET('a49', 'ycr', 'reset'), cap: '구내에서도 입환신호기 정지 → <b>YCR 수신</b> → SC 여자 → YARD2 무여자 → ⓑ는 <b>YCR(a)</b>로 → SS 여자 → ADU 15km/h', dur: 8000, focus: [] },
+      { at: [800, 300], set: SET('a49', 'proc', 'reset'), cap: '확인 운전 중 본선 지시속도 수신 → SC 여자 → <b>SC(b) 열림 → ⓑ 없음 → SS 무여자</b> → 자동 전환, ADU 지시속도대로 운행', dur: 8000, focus: [] },
+    ] },
+  { id: 'cka54', tab: 'sig', ic: 'ALM', name: '지시속도 초과 경보음 회로 (그림 7-54)', scene: 'cka54', ctl: ['ov_cka54', 'ov_ckspd', 'ov_ckrst'], pins: [], no3d: true,
+    steps: [
+      { at: [800, 300], set: SET('a54', 'over', 'reset'), cap: '지시속도 초과 → <b>US 무여자</b> → <b>B32 → US(b) → ACK(b) → Alarm</b> “삐—”, ADU 지시속도 막대그래프 <b>점멸(Flash)</b>, 자동으로 <b>ATC 상용 7단 제동</b>', dur: 9000, focus: [] },
+      { at: [800, 300], set: SET('a54', 'over', 'mode:x:B'), cap: '<b>확인 제동(제동핸들 1~7단)</b> → ACK 여자 → <b>ACK(b) 열림 → 경보음 멈춤</b>. 동력 운전 중이면 동력 핸들 OFF', dur: 8000, focus: [] },
+      { at: [800, 300], set: SET('a54', 'over', 'none'), cap: '실제속도가 지시속도 이하 → 속도비교기 출력 → <b>ACK(a) → US 여자</b> → US(a) 자기유지 → 제동핸들 완해 위치로', dur: 8000, focus: [] },
+      { at: [800, 300], set: SET('a54', 'noack', 'reset'), cap: '확인 제동을 하지 않으면 “Alarm 경보음”과 함께 <b>ATC 상용 7단 제동으로 정차</b>. ATC 제동 중 3초 이내 감속도 2.4km/h/s 부족이면 비상제동 (그림 7-45)', dur: 9000, focus: [] },
+      { at: [800, 300], set: SET('a54', 'ss', 'reset'), cap: '정지 신호로 정차 후 SS 여자 → <b>Time Regulator → SS(a) → Alarm</b> (8초 경보). 직접 해 보세요: 아래 버튼으로 역행 · 제동, 코일 · 접점을 눌러요', dur: 8000, focus: [] },
+    ] },
+  { id: 'cka57', tab: 'sig', ic: 'YCR', name: 'YCR 여자 조건 (그림 7-57)', scene: 'cka57', ctl: ['ov_cka57', 'ov_ckspd', 'ov_ckrst'], pins: [], no3d: true,
+    steps: [
+      { at: [800, 300], set: SET('a57', 'y', 'reset'), cap: 'Y선 · 인상선 진입 시 구내 운전(YARD등 · 25km/h). 본선 진로가 개통 안 되면 입환신호기 정지 + 궤도회로 조건에 <b>YCR(16.8Hz)</b>', dur: 7000, focus: [] },
+      { at: [800, 300], set: SET('a57', 'y', 'none'), cap: '<b>16.8Hz → YCR 여자</b> → <b>B32 → YCR(a) → SC 여자</b> → SC(a) → <b>YARD2 하부 코일 → YARD2 무여자</b> (후부 TC차도)', dur: 8000, focus: [] },
+      { at: [800, 300], set: SET('a57', 'y', 'none'), cap: '<b>SS 여자 → ADU 15km/h(정지 신호)</b> · 8초 Alarm. 운전취급역 Y선 · 인상선의 ADU 15km/h는 <b>절대정지</b> → 진출하면 안 돼요', dur: 8000, focus: [] },
+      { at: [800, 300], set: SET('a57', 'main', 'reset'), cap: '진로가 개통되어 본선 지시속도(예: 13.6Hz → 80KPH) 수신 → 본선 운전 Mode, 입환 신호기 진행 시 진출 가능', dur: 8000, focus: [] },
+      { at: [800, 300], set: SET('a57', 'run', 'reset'), cap: '<b>13.6Hz → 80KPH</b>, <b>16.8Hz → YCR</b>, <b>20.4Hz → 100KPH</b> → Speed GATE. 직접 해 보세요: 아래 코드 버튼, 코일을 눌러요', dur: 7000, focus: [] },
+    ] },
+  { id: 'cka60', tab: 'sig', ic: 'COS', name: 'ATCCOS 회로 구성 (그림 7-60)', scene: 'cka60', ctl: ['ov_cka60', 'ov_ckspd', 'ov_ckrst'], pins: [], no3d: true,
+    steps: [
+      { at: [800, 300], set: SET('a60', 'ok', 'reset'), cap: '정상(ATCCOS 정상 위치). 왼쪽 <b>103 → ATCN → HCR → ATCPSN → B32 → FDR(F) → ATCCOS → Receiver</b>, 오른쪽 <b>103 → BVN1 → 281 → HCR1 → 281a</b>', dur: 8000, focus: [] },
+      { at: [800, 300], set: SET('a60', 'ok', 'none'), cap: '동력운전: <b>281a → US(a) → BA(b) → EBR2(a) → BR</b> 여자. 비상제동 회로: <b>281 → ATCEBR(a) → ATSEBR(b) → EMR1</b> 여자', dur: 8000, focus: [] },
+      { at: [800, 300], set: SET('a60', 'over', 'reset'), cap: '지시속도 초과 → US 무여자 → <b>281a → US(b) → ATCCOS → ATCR3(a) → ATCSBR</b> 여자 → <b>ATCSBR(a) → 27 · 28 · 29선</b> → ATC 상용 7단 제동, BR 무여자 (동력 차단)', dur: 9000, focus: [] },
+      { at: [800, 300], set: SET('a60', 'cos', 'reset'), cap: 'ATCCOS 차단(반드시 관제 승인 후): ① 수신기 전원 차단 → <b>“0” 인식 → ADU 15km/h · 8초 Alarm</b> ② <b>ATCSBR 회로 차단</b> → 지시속도를 넘어도 7단 제동 없음', dur: 9000, focus: [] },
+      { at: [800, 300], set: SET('a60', 'cos', 'none'), cap: '③ <b>By-Pass로 BR 여자</b> → 동력운전 가능 ④ <b>ATCEBR By-Pass로 EMR1 여자</b> → 비상제동 안 걸림. 15km/h 이상이면 경보음만 (비상제동 X)', dur: 9000, focus: [] },
+      { at: [800, 300], set: SET('a60', 'cosrun', 'reset'), cap: '차단 운전: 지령운전 <b>45km/h 이하</b>(속도는 TGIS), 비상제동 완해는 TGIS · BC 압력계로 확인. 차단하는 경우: ATCPSN · ATCN 복귀 불능, 차상 장치 고장, 대용 폐색, 구원열차', dur: 9000, focus: [] },
+      { at: [800, 300], set: SET('a60', 'psn', 'reset'), cap: '<b>ATCPSN 차단</b> → ATC 전원 없음 → ATCEBR 무여자 → EMR1 무여자 → <b>비상제동</b>. 복귀 불능이면 관제 승인 후 그림의 <b>ATCCOS</b>를 눌러 차단해 보세요. ※ 교재 그림 7-60은 CgSRR · CNSR 아래 접점을 ATCR3로 적었지만 6장 본문 · 그림 7-28대로 ATSR3(a)로 그렸어요', dur: 10000, focus: [] },
+    ] },
+  { id: 'cka46', tab: 'sig', ic: 'ATC+', name: 'ATC 회로도 (그림 7-46) — 직접 코드 보내기', scene: 'cka46', ctl: ['ov_cka46', 'ov_ckspd', 'ov_ckrst'], pins: [], no3d: true,
+    steps: [
+      { at: [800, 300], set: SET('a46', 'main', 'reset'), cap: 'ATC 전체 회로. 왼쪽 버튼으로 <b>궤도회로에 코드</b>를 보내면 <b>Pick Up Coil</b>이 반응 → 수신기 → 판독기 → 지시속도 계전기. 지금은 <b>60(8.6Hz)</b> → 60KPH → SC 여자 → Speed GATE 60 → Vp 60 > Vt → <b>US 여자</b> → 정상 운행', dur: 10000, focus: [] },
+      { at: [800, 300], set: SET('a46', 'main', 'code:13.6'), cap: '<b>80(13.6Hz)</b> 송신 → 80KPH 여자 · 60KPH 무여자 → Speed GATE 80 → ADU 80', dur: 7000, focus: [] },
+      { at: [800, 300], set: SET('a46', 'over', 'reset'), cap: '지시속도 초과 → 속도비교기 출력 OFF → <b>US 무여자</b> → ATC 상용 7단 제동 · 동력운전 차단 · <b>US(b) → ACK(b) → Alarm</b>. 콘덴서로 ATCEBR 하부 코일 유지 → 감속도 2.4 이상이면 <b>BA 여자</b>', dur: 9000, focus: [] },
+      { at: [800, 300], set: SET('a46', 'over', 'mode:x:B'), cap: '확인 제동 → ACK 여자 → 경보 멈춤. Vt < Vp가 되면 <b>ACK(a) → US 여자</b> → 3초 뒤 ATCEBR 상부 코일', dur: 9000, focus: [] },
+      { at: [800, 300], set: SET('a46', 'stop', 'reset'), cap: '<b>15(정지 신호)</b> 송신 → 지시속도 계전기 모두 무여자 → SC 무여자 → Vp 0 → 7단 제동으로 정차', dur: 11000, focus: [] },
+      { at: [800, 300], set: SET('a46', 'stop', 'mode:x:B'), cap: '정차 후 확인 제동 → ⓐ ACK · VZ, ⓑ YARD2(b) · SC(b) → <b>Latching and Gate → SS 여자</b> → Vp 15 → ADU 15 · 확인 운전', dur: 9000, focus: [] },
+      { at: [800, 300], set: SET('a46', 'yard', 'reset'), cap: '<b>25 구내 운전(3.2Hz)</b> → YARD2 상부 코일 → <b>YARD2 · YARD1 여자</b> → ADU YARD등 · 25km/h. 본선 코드를 다시 보내면 SC 여자 → <b>SC(a) → YARD2 하부</b> → 구내 운전 해제', dur: 10000, focus: [] },
+      { at: [800, 300], set: SET('a46', 'ycr', 'reset'), cap: '<b>YCR(16.8Hz)</b> → YCR 여자 → SC 여자 → YARD2 무여자 → ⓑ YCR(a) → <b>SS 여자 → ADU 15</b> (Y선 입환신호기 정지)', dur: 9000, focus: [] },
+      { at: [800, 300], set: SET('a46', 'cos', 'reset'), cap: 'ATCCOS 차단 → 수신기 전원 차단 → 코드 “0” → ADU 15 (그림 7-60). 직접 해 보세요: 왼쪽 버튼으로 코드를 보내고, 코일 · 접점 · ATCCOS를 눌러 여자/무여자를 바꿔요', dur: 9000, focus: [] },
+    ] },
+];
+{ const i = TOPICS.findIndex(t => t.id === 'cka42'); TOPICS.splice(i < 0 ? TOPICS.length : i + 1, 0, ...ATCT2); }
 TOPICS.push(
   { id: 'ck22', tab: 'ckt', ic: '103', name: '103선 가압 회로 (그림 2-22)', scene: 'ck22', ctl: ['ov_ck22', 'ov_ckspd', 'ov_ckrst'], pins: [], no3d: true,
     steps: [

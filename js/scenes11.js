@@ -162,22 +162,24 @@ const t = { id: 'atcspec', tab: 'sig', ic: 'ATC', name: 'ATC 주요 제원 · �
   ] };
 
 /* ---------- ATC를 ATS 회로도처럼 한 토픽으로 묶기 ---------- */
-const FIGS = [['spec', '제원 · 명칭 (7.3.1)', 'atcspec'], ['a36', 'Pick Up Coil (그림 7-36)', 'cka36'], ['a40', '운전 조건 (그림 7-40)', 'cka40'], ['a41', '전원 공급 (그림 7-41)', 'cka41'], ['a42', 'US 여자회로 (그림 7-42)', 'cka42']];
+const FIGS = [['spec', '제원 · 명칭 (7.3.1)', 'atcspec'], ['a36', 'Pick Up Coil (그림 7-36)', 'cka36'], ['a40', '운전 조건 (그림 7-40)', 'cka40'], ['a41', '전원 공급 (그림 7-41)', 'cka41'], ['a42', 'US 여자회로 (그림 7-42)', 'cka42'], ['a45', 'ATCEBR (그림 7-45)', 'cka45'], ['a47', 'YARD2 (그림 7-47)', 'cka47'], ['a48', 'SC (그림 7-48)', 'cka48'], ['a49', 'SS (그림 7-49)', 'cka49'], ['a54', '경보음 (그림 7-54)', 'cka54'], ['a57', 'YCR (그림 7-57)', 'cka57'], ['a60', 'ATCCOS (그림 7-60)', 'cka60']];
 const subOf = S => (FIGS.find(f => f[0] === (S.atcfig || 'spec')) || FIGS[0])[2];
 OVCTL.atcfig = { scene: 'atc', label: '그림', def: 'spec', rebuild: true, opts: FIGS.map(f => [f[0], f[1]]) };
-['atcv', 'atcc', 'cka36', 'cka40', 'cka41', 'cka42'].forEach(k => { if (OVCTL[k]) OVCTL[k].scene = 'atc'; });
+['atcv', 'atcc', 'cka36', 'cka40', 'cka41', 'cka42', 'cka45', 'cka47', 'cka48', 'cka49', 'cka54', 'cka57', 'cka60'].forEach(k => { if (OVCTL[k]) OVCTL[k].scene = 'atc'; });
 SC.atc = { cams: { full: [800, 380, 1600] }, sigx: S => subOf(S) + '|' + SC[subOf(S)].sigx(S), build: S => SC[subOf(S)].build(S) };
-const old = [t, ...['cka36', 'cka40', 'cka41', 'cka42'].map(id => TOPICS.find(x => x.id === id))].filter(Boolean);
+const old = [t, ...['cka36', 'cka40', 'cka41', 'cka42', 'cka45', 'cka47', 'cka48', 'cka49', 'cka54', 'cka57', 'cka60'].map(id => TOPICS.find(x => x.id === id))].filter(Boolean);
 const steps = [];
 old.forEach((o, n) => o.steps.forEach(st => {
   const set = { atcfig: FIGS[n][0] };
   if (st.set) Object.defineProperties(set, Object.getOwnPropertyDescriptors(st.set));
   steps.push(Object.assign({}, st, { set, cap: (st === o.steps[0] ? '<b>[' + FIGS[n][1] + ']</b> ' : '') + st.cap }));
 }));
-for (let i = TOPICS.length - 1; i >= 0; i--) if (['cka36', 'cka40', 'cka41', 'cka42', 'atcspec'].includes(TOPICS[i].id)) TOPICS.splice(i, 1);
-const atc = { id: 'atc', tab: 'sig', ic: 'ATC', name: 'ATC 장치 (제원 · 그림 7-36 ~ 7-42)', scene: 'atc', pins: [], no3d: true,
+for (let i = TOPICS.length - 1; i >= 0; i--) if (['cka36', 'cka40', 'cka41', 'cka42', 'cka45', 'cka47', 'cka48', 'cka49', 'cka54', 'cka57', 'cka60', 'atcspec'].includes(TOPICS[i].id)) TOPICS.splice(i, 1);
+const atc = { id: 'atc', tab: 'sig', ic: 'ATC', name: 'ATC 장치 (제원 · 그림 7-36 ~ 7-60)', scene: 'atc', pins: [], no3d: true,
   get ctl() { const S = window.__S || {}; return (S.atcfig || 'spec') === 'spec' ? ['ov_atcfig', 'ov_atcv', 'ov_atcc'] : ['ov_atcfig', 'ov_' + subOf(S), 'ov_ckspd', 'ov_ckrst']; },
   steps };
 const j = TOPICS.findIndex(x => x.id === 'atsfig');
 TOPICS.splice(j >= 0 ? j + 1 : TOPICS.length, 0, atc);
+// 그림 7-46 ATC 회로도는 따로 (ATC 장치 다음)
+{ const k = TOPICS.findIndex(x => x.id === 'cka46'); if (k >= 0) { const a = TOPICS.splice(k, 1)[0]; TOPICS.splice(TOPICS.findIndex(x => x.id === 'atc') + 1, 0, a); } }
 })();

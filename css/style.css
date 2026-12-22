@@ -222,7 +222,8 @@ sub,sup{font-size:.72em}
 .ctl-row{display:flex;flex-wrap:wrap;gap:8px;align-items:stretch}
 .ctl{display:flex;flex-direction:column;gap:5px;border:1px solid var(--line);padding:7px 9px}
 .ctl label{font-size:10.5px;color:var(--soft)}
-.seg{display:flex}
+.seg{display:flex;flex-wrap:wrap}
+.ctl{min-width:0;max-width:100%}
 .seg button{background:transparent;border:1px solid var(--line2);padding:5px 11px;font-size:12px;margin-left:-1px;white-space:nowrap;color:var(--soft)}
 .seg button:hover{color:var(--ink)}
 .seg button.on{border-color:var(--ink);color:var(--ink);background:#161a1e;position:relative;z-index:1}
@@ -581,6 +582,10 @@ html.touchdev .cap{padding-right:42px}
 @keyframes fout{to{opacity:0}}@keyframes cpul{0%,100%{transform:scale(1)}50%{transform:scale(1.12)}}@keyframes crip{from{transform:scale(1);opacity:.9}to{transform:scale(1.9);opacity:0}}@keyframes cdrop{from{transform:scale(1);opacity:1}to{transform:scale(2.2);opacity:0}}
 #scene.apause *{animation-play-state:paused!important}
 @keyframes ers{from{stroke-dashoffset:0}to{stroke-dashoffset:-1}}
+.atsman{fill:transparent;stroke:none;cursor:pointer;pointer-events:all}
+circle.atsman:hover,rect.atsman:hover{fill:rgba(255,159,67,.16);stroke:#ff9f43;stroke-width:2.5;stroke-dasharray:6 4}
+g.atsman{cursor:pointer}
+g.atsman:hover rect{filter:brightness(1.4)}
 .atslb{fill:transparent;stroke:none;cursor:pointer;pointer-events:all}
 .atslb:hover{fill:rgba(255,207,90,.14);stroke:#ffcf5a;stroke-width:2;stroke-dasharray:5 3}
 .atslb.sel{fill:rgba(255,207,90,.2);stroke:#ffcf5a;stroke-width:2.5}

@@ -104,6 +104,7 @@ function applyRate() {
 }
 function render(fk, S) {
   if ((S.atsspd || '1') !== '0') S.atsLast = S.atsspd || '1';
+  if (S['f' + fk] === 'man') return renderMan(fk, S);
   const F = FIG[fk], key = S['f' + fk] || F.def, sc = F.sc[key] || F.sc[F.def];
   const s = Math.min(1560 / F.w, 640 / F.h), ox = (1600 - F.w * s) / 2, oy = 50;
   let h = T(24, 30, F.title, 'ttl') + T(1576, 30, sc.n, 'lbl b', 'end', `style="fill:${C.y}"`);
@@ -220,9 +221,163 @@ function render(fk, S) {
   return h;
 }
 
+/* ---------- 직접 조작: 스위치 · 버튼 → (없으면) 코일 → (없으면) 접점을 눌러 상태를 바꿈 ---------- */
+// F.man = { from: 시작 상황, x: [쓰지 않는 경로], g: {경로: 조건 이름|[..]} ('!이름' = 꺼져야 통함),
+//           btn: {이름: [x, y, 글자, 켜짐말, 꺼짐말, 처음]}, off: {계전기: 초}, dis: {계전기: 경로}, lit: [항상 켜진 경로] }
+const MAN = window.ATSMAN = { fk: null, st: {}, force: {}, btn: {}, tm: {}, v: 0 };
+const mCum = pts => { const c = [0]; for (let i = 1; i < pts.length; i++) c.push(c[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1])); return c; };
+function mFrac(pts, p) { const c = mCum(pts), L = c[c.length - 1] || 1; let best = 1e9, f = 0;
+  for (let i = 0; i < pts.length - 1; i++) { const [ax, ay] = pts[i], [bx, by] = pts[i + 1], dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy;
+    const u = l2 ? Math.max(0, Math.min(1, ((p[0] - ax) * dx + (p[1] - ay) * dy) / l2)) : 0, d = Math.hypot(ax + u * dx - p[0], ay + u * dy - p[1]);
+    if (d < best) { best = d; f = (c[i] + u * Math.sqrt(l2)) / L; } }
+  return f; }
+function mAt(pts, f) { const c = mCum(pts), L = c[c.length - 1] || 1, D = f * L;
+  for (let i = 0; i < pts.length - 1; i++) if (D <= c[i + 1] + 1e-6) { const u = (D - c[i]) / ((c[i + 1] - c[i]) || 1); return [pts[i][0] + u * (pts[i + 1][0] - pts[i][0]), pts[i][1] + u * (pts[i + 1][1] - pts[i][1])]; }
+  return pts[pts.length - 1]; }
+function mSub(pts, a, b) { const c = mCum(pts), L = c[c.length - 1] || 1, A = a * L, B = b * L, r = p => [+p[0].toFixed(1), +p[1].toFixed(1)];
+  const o = [r(mAt(pts, a))]; for (let i = 1; i < pts.length - 1; i++) if (c[i] > A + 1e-6 && c[i] < B - 1e-6) o.push(pts[i]); o.push(r(mAt(pts, b))); return o; }
+// 그림 하나의 회로망: 경로를 점(마디)으로 쪼개 방향 있는 가지로
+function manNet(F) {
+  if (F._net) return F._net;
+  const cfg = F.man || {}, X = new Set(cfg.x || []), ids = Object.keys(F.P).filter(id => !X.has(id));
+  const nodes = [], node = p => { let k = nodes.findIndex(q => Math.hypot(q[0] - p[0], q[1] - p[1]) < 5); if (k < 0) { nodes.push([p[0], p[1]]); k = nodes.length - 1; } return k; };
+  const edges = [], coilAt = [];
+  ids.forEach(id => {
+    const pts = F.P[id], marks = [];
+    pts.forEach(p => marks.push({ f: mFrac(pts, p), p }));
+    ids.forEach(j => { if (j === id) return; F.P[j].forEach(p => { if (dist(p, pts) < 4) marks.push({ f: mFrac(pts, p), p }); }); });
+    (F.ct || []).forEach(c => { if (dist([c[0], c[1]], pts) < 7) { const f = mFrac(pts, [c[0], c[1]]); marks.push({ f, p: mAt(pts, f), ct: { n: c[5], need: c[4] === 'a' } }); } });
+    (F.tc || []).forEach(c => { const dc = dist([c[0], c[1]], pts), du = dist([c[2], c[3]], pts), dl = dist([c[4], c[5]], pts);
+      const need = dc < 8 && du < 8 && dl >= 8 ? true : dc < 8 && dl < 8 && du >= 8 ? false : null;
+      if (need != null) { const f = mFrac(pts, [c[0], c[1]]); marks.push({ f, p: mAt(pts, f), ct: { n: c[6], need } }); } });
+    (cfg.vc || []).forEach(c => { if (dist([c[0], c[1]], pts) < 7) { const f = mFrac(pts, [c[0], c[1]]); marks.push({ f, p: mAt(pts, f), ct: { n: c[2], need: c[3] !== false } }); } });
+    (F.co || []).forEach((c, ci) => { if (dist([c[0], c[1]], pts) < (c[4] ? (c[3] || F.cr || 30) + 8 : 4)) { const f = mFrac(pts, [c[0], c[1]]); marks.push({ f, p: mAt(pts, f), co: ci }); } });
+    marks.sort((a, b) => a.f - b.f);
+    const ms = []; marks.forEach(m => { const l = ms[ms.length - 1]; if (l && m.f - l.f < 0.004) { if (m.ct) l.ct = m.ct; if (m.co != null) l.co = m.co; } else ms.push({ ...m }); });
+    ms.forEach(m => { m.k = node(m.p); if (m.co != null) coilAt.push([m.co, m.k]); });
+    for (let i = 0; i < ms.length - 1; i++) edges.push({ id, a: ms[i].k, b: ms[i + 1].k, fa: ms[i].f, fb: ms[i + 1].f, ct: ms[i].ct, g: (cfg.g || {})[id] });
+  });
+  const inc = new Set(edges.map(e => e.b)), roots = [...new Set(edges.filter(e => e.fa < 1e-3 && !inc.has(e.a)).map(e => e.a))];
+  return (F._net = { edges, roots, coilAt });
+}
+const mBtn = (F, n) => (F.man || {}).btn && (F.man.btn || {})[n];
+const mVal = (F, n) => { const neg = n[0] === '!', k = neg ? n.slice(1) : n, v = mBtn(F, k) ? !!MAN.btn[k] : !!MAN.st[k]; return neg ? !v : v; };
+// 지금 상태로 전기가 닿는 곳
+function manFlow(F) {
+  const N = manNet(F), reach = new Set(N.roots), lit = new Set();
+  let ch = true;
+  while (ch) { ch = false;
+    N.edges.forEach((e, i) => { if (!reach.has(e.a) || lit.has(i)) return;
+      if (e.g && ![].concat(e.g).every(n => mVal(F, n))) return;
+      if (e.ct && mVal(F, e.ct.n) !== e.ct.need) return;
+      lit.add(i); if (!reach.has(e.b)) { reach.add(e.b); ch = true; } }); }
+  const fed = {}; N.coilAt.forEach(([ci, k]) => { const n = F.co[ci][2]; if (reach.has(k)) fed[n] = true; });
+  const litIds = new Set([...lit].map(i => N.edges[i].id));
+  Object.entries((F.man || {}).need || {}).forEach(([n, ids]) => { fed[n] = ids.some(id => litIds.has(id)); });
+  return { lit, fed };
+}
+const coilNames = F => [...new Set([...(F.co || []).map(c => c[2]), ...Object.keys((F.man || {}).need || {})])];
+const isLamp = (F, n) => (F.co || []).some(c => c[2] === n && c[4]);
+function manInit(fk) {
+  const F = FIG[fk], cfg = F.man || {}, sc = F.sc[cfg.from || F.def] || {};
+  const on = new Set(sc.pre || []); (sc.seq || []).forEach(g => (g.on || []).forEach(n => n[0] === '-' ? on.delete(n.slice(1)) : on.add(n)));
+  Object.assign(MAN, { fk, st: {}, force: {}, btn: {}, tm: {} });
+  on.forEach(n => { MAN.st[n] = true; });
+  Object.entries(cfg.btn || {}).forEach(([n, b]) => { MAN.btn[n] = on.has(n) || !!b[5]; MAN.st[n] = MAN.btn[n]; });
+  manSolve(F);
+}
+// 코일이 있는 계전기는 전기가 닿으면 여자 (손으로 바꾼 것은 그대로) · 시한 계전기는 늦게 떨어짐
+function manSolve(F) {
+  const cfg = F.man || {}, cn = coilNames(F), now = performance.now();
+  let fl;
+  for (let it = 0; it < 40; it++) {
+    fl = manFlow(F); let ch = false;
+    cn.forEach(n => {
+      let w = MAN.force[n] != null ? MAN.force[n] : !!fl.fed[n];
+      const d = (cfg.off || {})[n];
+      if (d && MAN.force[n] == null) {
+        if (w) delete MAN.tm[n];
+        else if (MAN.st[n]) { if (MAN.tm[n] == null) { MAN.tm[n] = now; setTimeout(() => { if (MAN.fk === F.key) { MAN.v++; const S = window.__S; if (S) S.dirty = true; } }, d * 1000 + 30); }
+          if (now - MAN.tm[n] < d * 1000) w = true; else delete MAN.tm[n]; }
+      }
+      if (!!MAN.st[n] !== w) { MAN.st[n] = w; ch = true; }
+    });
+    if (!ch) break;
+  }
+  // 손으로 바꾼 값이 회로가 저절로 만드는 값과 같아지면 손을 뗌 (자기유지 확인)
+  Object.keys(MAN.force).forEach(n => { if (!!fl.fed[n] === MAN.force[n]) delete MAN.force[n]; });
+  return fl;
+}
+function manClick(fk, kind, n) {
+  const F = FIG[fk]; if (MAN.fk !== fk) manInit(fk);
+  if (kind === 'reset') manInit(fk);
+  else if (kind === 'b') { const c = F.man || {}; MAN.btn[n] = MAN.st[n] = !MAN.btn[n];
+    (c.fx || {})[n] && c.fx[n].forEach(r => { MAN.st[r] = MAN.btn[n]; });
+    if (MAN.btn[n] && (c.drop || {})[n]) c.drop[n].forEach(r => { MAN.st[r] = false; delete MAN.force[r]; }); }
+  else if (kind === 'c') { const want = !MAN.st[n]; MAN.force[n] = want; MAN.st[n] = want; delete MAN.tm[n]; }
+  else if (kind === 'k') MAN.st[n] = !MAN.st[n];
+  manSolve(F);
+  MAN.v++; const S = window.__S; if (S) S.dirty = true;
+}
+function renderMan(fk, S) {
+  const F = FIG[fk], cfg = F.man || {}; F.key = fk;
+  if (MAN.fk !== fk) manInit(fk);
+  const fl = manSolve(F), N = manNet(F);
+  const s = Math.min(1560 / F.w, 640 / F.h), ox = (1600 - F.w * s) / 2, oy = 50, cr = F.cr || 30;
+  let h = T(24, 30, F.title, 'ttl') + T(1576, 30, '직접 조작 — 스위치 · 버튼 · 코일 · 접점을 눌러 보세요', 'lbl b', 'end', `style="fill:${C.y}"`);
+  h += `<g transform="translate(${ox.toFixed(1)} ${oy}) scale(${s.toFixed(4)})"><image href="${F.img}" x="0" y="0" width="${F.w}" height="${F.h}"/>`;
+  // 전기가 닿은 가지: 같은 경로에서 이어진 가지는 한 줄로
+  const byId = {}; [...fl.lit].sort((a, b) => a - b).forEach(i => { const e = N.edges[i], r = byId[e.id] || (byId[e.id] = []), l = r[r.length - 1];
+    if (l && Math.abs(l[1] - e.fa) < 1e-4) l[1] = e.fb; else r.push([e.fa, e.fb]); });
+  Object.entries(byId).forEach(([id, rs]) => rs.forEach(([a, b]) => { if (b - a > 1e-3) h += wireOver(mSub(F.P[id], a, b), C.y, false); }));
+  // 시한 계전기가 버티는 동안 (콘덴서 방전)
+  Object.entries(cfg.dis || {}).forEach(([n, id]) => { if (MAN.tm[n] != null && F.P[id]) h += wireOver(F.P[id], C.b, false); });
+  const one = n => [{ on: !!MAN.st[n], ts: 0, te: null }];
+  (F.ct || []).forEach(c => h += contact(c, one(c[5])));
+  (F.tc || []).forEach(c => h += tcontact(c, one(c[6])));
+  (F.co || []).forEach(c => { const cc = c.length < 4 && F.cr ? [c[0], c[1], c[2], F.cr] : c; h += coil(cc, one(c[2])); });
+  // 이름 누르면 설명 (글자 자리)
+  ((window.ATSLB || {})[fk] || []).map((l, i) => [l, i]).sort((x, y) => y[0][2] * y[0][3] - x[0][2] * x[0][3]).forEach(([l, i]) => h += `<rect class="atslb" data-ats="${fk}:${i}" x="${l[0] - 3}" y="${l[1] - 3}" width="${l[2] + 6}" height="${l[3] + 6}" rx="4"/>`);
+  // 누르는 자리: 버튼 · 스위치 → 코일(코일이 그림에 있는 계전기) → 접점(코일이 없는 계전기)
+  const cn = new Set(coilNames(F));
+  (F.co || []).forEach(c => { const n = c[2], r = (c[3] || cr) + 6; if (isLamp(F, n)) return;
+    h += `<circle class="atsman" data-man="${fk}:c:${n}" cx="${c[0]}" cy="${c[1]}" r="${r}"/>`;
+    const tag = MAN.force[n] != null ? ['손 ' + (MAN.force[n] ? '여자' : '무여자'), '#ff9f43'] : MAN.tm[n] != null ? ['시한 유지', C.b] : null;
+    if (tag) h += `<text x="${c[0]}" y="${c[1] - r - 8}" text-anchor="middle" style="fill:${tag[1]};font-size:${Math.max(15, 17 / s).toFixed(0)}px;font-weight:700;paint-order:stroke;stroke:#000;stroke-width:5">${tag[0]}</text>`; });
+  (F.ct || []).forEach(c => { if (cn.has(c[5]) || mBtn(F, c[5])) return; const w = c[2] === 'h' ? 2 * c[3] + 30 : 40, hh = c[2] === 'h' ? 40 : 2 * c[3] + 30;
+    h += `<rect class="atsman" data-man="${fk}:k:${c[5]}" x="${c[0] - w / 2}" y="${c[1] - hh / 2}" width="${w}" height="${hh}" rx="6"/>`; });
+  (F.tc || []).forEach(c => { if (cn.has(c[6]) || mBtn(F, c[6])) return; const xs = [c[0], c[2], c[4]], ys = [c[1], c[3], c[5]], x0 = Math.min(...xs) - 14, y0 = Math.min(...ys) - 14;
+    h += `<rect class="atsman" data-man="${fk}:k:${c[6]}" x="${x0}" y="${y0}" width="${Math.max(...xs) + 14 - x0}" height="${Math.max(...ys) + 14 - y0}" rx="6"/>`; });
+  const fs = Math.max(16, 18 / s), bxs = [];
+  const bdraw = (n, b, x, y, w, f) => { const [, , t, on = '투입', off = '차단'] = b, v = !!MAN.btn[n], txt = t + ' ' + (v ? on : off), hh = f + 18;
+    w = w || tw(txt, f) + 26;
+    return `<g class="atsman" data-man="${fk}:b:${n}"><rect x="${(x - w / 2).toFixed(1)}" y="${(y - hh / 2).toFixed(1)}" width="${w.toFixed(1)}" height="${hh}" rx="6" style="fill:${v ? 'rgba(20,60,38,.92)' : 'rgba(0,0,0,.88)'};stroke:${v ? C.g : '#ff9f43'};stroke-width:2.5"/>` +
+      `<text x="${x}" y="${(y + f * 0.36).toFixed(1)}" text-anchor="middle" style="fill:${v ? C.g : '#ff9f43'};font-size:${f.toFixed(0)}px;font-weight:700">${txt}</text></g>`; };
+  Object.entries(cfg.btn || {}).forEach(([n, b]) => { if (b[0] != null) h += bdraw(n, b, b[0], b[1], 0, fs); else bxs.push([n, b]); });
+  h += '</g>';
+  // 위치를 정하지 않은 버튼은 그림 왼쪽 빈자리에 세로로
+  if (bxs.length) { const cw = Math.min(250, ox - 20), cx = 10 + cw / 2;
+    h += `<text x="${cx}" y="76" text-anchor="middle" style="fill:#8a939b;font-size:15px">스위치 · 신호 (누르기)</text>`;
+    bxs.forEach(([n, b], i) => { h += bdraw(n, b, cx, 108 + i * 52, cw, 16); }); }
+  // 설명창용 지금 상태
+  const all = new Set([...Object.keys(MAN.st), ...(F.ct || []).map(c => c[5]), ...(F.tc || []).map(c => c[6]), ...cn]);
+  window.ATS_NOW = { fk, sc: '직접 조작', used: all, fin: new Set([...all].filter(n => MAN.st[n])) };
+  // 아래 줄: 처음 상태로 + 지금 여자된 것
+  const y = 724; let x = 24;
+  const rb = '↺ 처음 상태로', rw = tw(rb, 17) + 22;
+  h += `<g class="atsman" data-man="${fk}:reset:"><rect x="${x}" y="${y - 19}" width="${rw.toFixed(0)}" height="30" rx="4" style="fill:rgba(255,207,90,.1);stroke:#ffcf5a;stroke-width:1.5"/><text x="${x + 11}" y="${y + 2}" style="fill:#ffcf5a;font-size:17px;font-weight:700">${rb}</text></g>`;
+  x += rw + 16;
+  const ons = [...all].filter(n => MAN.st[n] && !mBtn(F, n)).sort();
+  let line = ons.length ? '지금 ' + ons.map(n => (NM[n] || n) + ' ' + word(F, n, true)).join(' · ') : '지금 여자된 계전기 없음';
+  while (tw(line, 16) > 1576 - x && line.length > 10) line = line.slice(0, -6).replace(/ · [^·]*$/, '') + ' …';
+  h += `<text x="${x}" y="${y + 2}" style="fill:#c9d1d9;font-size:16px">${line}</text>`;
+  return h;
+}
+
 const ORDER = [];
 const add = (fk, def, ic, name) => {
   const F = FIG[fk]; F.def = def; F.ic = ic; F.name = name;
+  F.sc.man = { b: '✋ 직접 조작', n: '직접 조작' };
   window.OVCTL['f' + fk] = { scene: 'atsfig', label: '상황 (' + ic + ')', def, opts: Object.entries(F.sc).map(([k, v]) => [k, v.b || v.n]) };
   ORDER.push(fk);
 };
@@ -468,7 +623,7 @@ FIG['21'] = {
     [674, 620, 'AEmR'], [855, 595, 'ABR'], [923, 595, 'BMR'], [1013, 595, 'SBR'], [1098, 503, 'STRR'], [1165, 595, 'STR']],
   P: {
     in: [[47, 231], [224, 231]], bus: [[224, 231], [1180, 231]], bvr: [[224, 231], [224, 670]], bvr2: [[224, 413], [283, 413], [283, 670]],
-    str: [[1165, 231], [1165, 670], [1230, 670]], strr: [[1098, 231], [1098, 540]],
+    str: [[1165, 231], [1165, 670], [1230, 670]], strr: [[1098, 231], [1098, 540]], sbr: [[1013, 231], [1013, 670]],
     aesr: [[570, 231], [570, 670]], fsr: [[520, 231], [520, 425], [570, 425], [570, 670]],
     em: [[621, 231], [621, 430], [674, 430], [674, 670]], em3: [[674, 231], [674, 670]], em3ac: [[674, 231], [674, 430]], emA: [[621, 231], [621, 430], [674, 430]], em3a: [[674, 231], [674, 355]], em3c: [[674, 355], [674, 430]], em3b: [[674, 430], [674, 670]], emB: [[674, 355], [750, 355], [750, 430], [674, 430]], emS: [[674, 430], [750, 430], [750, 500], [674, 500]],
     t3: [[590, 231], [590, 156], [792, 156], [792, 92], [870, 92]], t3a: [[590, 231], [590, 156], [683, 156]], t3c: [[683, 156], [792, 156], [792, 92], [870, 92]], dis: [[792, 156], [792, 187], [683, 187], [683, 156], [733, 156]], ab: [[855, 231], [855, 670]], abT: [[855, 231], [855, 423]], abL: [[855, 423], [855, 670]], abH: [[797, 231], [797, 423], [855, 423]],
@@ -517,6 +672,36 @@ FIG['28'] = {
 };
 add('28', 'ok', '7-28', '그림 7-28 비상제동(안전 LOOP) 회로');
 
+/* ---------- 직접 조작 설정 (그림별) ----------
+   btn: [x, y (없으면 그림 왼쪽 줄), 글자, 켜짐말, 꺼짐말, 처음 켜짐]  vc: 그림 속 스위치 자리 [x, y, 이름, a(true)|b(false)]
+   g: 경로 전체가 통하는 조건  need: 그 경로에 전기가 오면 켜지는 램프 · 장치  fx: 버튼을 바꾸면 같이 바뀌는 계전기 */
+const NFB = (t, d = true) => [null, null, t, '투입', '차단', d];
+FIG['09'].man = { from: 'ok',
+  btn: { N1: NFB('ATSN1'), N2: NFB('ATSN2'), OVER: [null, null, '열차 속도', 'Vt > Vp', 'Vt < Vp'] },
+  vc: [[302, 505, 'N1'], [302, 555, 'N1'], [302, 628, 'N2']],
+  g: { sig: 'N1', sig2: 'N1', vp: 'N1', vt: 'N1', pRel: 'N1', pMet: 'N1', aesr: ['N1', '!OVER'], aesrD: ['N1', 'AESR'], eb: ['N1', '!AESR'], alm: ['N1', '!AESR'], met: ['N1', '!AESR'] } };
+FIG['12'].man = { from: 'init', x: ['dfrc'],
+  btn: { R1: [null, null, 'BPF(R1) 122kHz', '수신', '없음'], YY: [null, null, 'BPF(YY) 114kHz', '수신', '없음'], Y: [null, null, 'BPF(Y) 106kHz', '수신', '없음'],
+    F: [null, null, 'BPF(Free) 98kHz', '수신', '없음'], DF: [null, null, 'BPF(DF) 68kHz', '수신', '없음'] },
+  g: { r1: 'R1', yy: 'YY', y: 'Y', f: 'F', df: 'DF' }, need: { DSSPR: ['df'] },
+  drop: { R1: ['25PR', '45PR', 'FPR'], YY: ['OPR', '45PR', 'FPR'], Y: ['OPR', '25PR', 'FPR'], F: ['OPR', '25PR', '45PR'] } };
+FIG['14'].man = { from: 'y',
+  btn: { SG: [null, null, '속도발전기', '정상', '단선', true], OVER: [null, null, '열차 속도', '초과', '정상'], STOP: [null, null, '5km/h 이하', '예', '아니오'] },
+  g: { g25: '25SRR', g45: '45SRR', g15: '15KRR', pg: 'PG', whl: 'PG', pgo: 'PG', pgF: 'PG', pgS: 'PG', sg: 'SG', sgb: 'SG', ws: 'SG', wF: 'SG', wS: 'SG',
+    oF: 'SG', oA: ['SG', 'PG', '!OVER'], oS: ['SG', 'STOP'] },
+  need: { PG: ['g25', 'g45', 'g15'] } };
+FIG['15'].man = { from: 'ok', btn: { OVER: [733, 172, '열차 속도', 'Vt > Vp', 'Vt < Vp'] }, g: { out: '!OVER' } };
+FIG['17'].man = { from: 'on',
+  btn: { N1: NFB('ATSN1'), N2: NFB('ATSN2') }, fx: { N1: ['AEmR'] }, g: { a24: 'N1', a24o: 'N1', a5: 'N1' },
+  vc: [[208, 272, 'N1'], [208, 350, 'N1'], [212, 725, 'N2'], [212, 851, 'N2', false]] };
+FIG['19'].man = { from: 'ok', btn: { N1: NFB('ATSN1'), N2: NFB('ATSN2') }, vc: [[256, 102, 'N2'], [646, 102, 'N1']] };
+FIG['21'].man = { from: 'ok', x: ['dis'], off: { '3TR': 3 }, dis: { '3TR': 'dis' },
+  btn: { N1: NFB('ATSN1'), N2: NFB('ATSN2'), K15: [null, null, '15KS', '누름', '뗌'], ASOS: [null, null, 'ASOS', '누름', '뗌'] },
+  vc: [[273, 231, 'N1'], [270, 93, 'N2'], [316, 185, 'K15'], [393, 142, 'ASOS']] };
+FIG['28'].man = { from: 'ok',
+  btn: { BVN1: NFB('BVN1'), BVN2: NFB('BVN2'), EBS1: [null, null, 'EBS1', '누름', '뗌'] },
+  g: { feed: 'BVN1', loop: 'BVN2' }, vc: [[380, 586, 'EBS1', false]] };
+
 /* ---------- 하나의 항목으로: 그림은 아래 버튼에서 고름 ---------- */
 ORDER.sort();
 const fkOf = S => FIG[S.atsfig] ? S.atsfig : '12';
@@ -524,7 +709,7 @@ window.OVCTL.atsfig = { scene: 'atsfig', label: '그림', def: '12', rebuild: tr
 window.OVCTL.atsspd = { scene: 'atsfig', label: '흐름 속도', def: '1', opts: [['0', '❚❚ 정지'], ['0.2', '0.2배'], ['0.4', '0.4배'], ['0.6', '0.6배'], ['0.8', '0.8배'], ['1', '1배']] };
 // 흐름 속도 · 정지: 다시 그리지 않고 지금 화면의 애니메이션 재생 속도만 바꿈
 window.OVCTL.atsspd.live = (v, S) => { if (v !== '0') S.atsLast = v; applyRate(); return v === '0'; };
-SC.atsfig = { cams: { full: [800, 380, 1600] }, sigx: S => fkOf(S) + ':' + (S['f' + fkOf(S)] || FIG[fkOf(S)].def), build: S => render(fkOf(S), S) };
+SC.atsfig = { cams: { full: [800, 380, 1600] }, sigx: S => fkOf(S) + ':' + (S['f' + fkOf(S)] || FIG[fkOf(S)].def) + ':' + (S['f' + fkOf(S)] === 'man' ? MAN.v : ''), build: S => render(fkOf(S), S) };
 const topic = { id: 'atsfig', tab: 'sig', ic: 'ATS', name: 'ATS 회로도 (그림 7-9 ~ 7-28)', scene: 'atsfig', pins: [], no3d: true,
   get ctl() { return ['ov_atsfig', 'ov_atsspd', 'ov_f' + fkOf(window.__S || {})]; },
   steps: ORDER.map(k => { const F = FIG[k], sc = F.sc[F.def]; return { set: { atsfig: k, ['f' + k]: F.def }, cap: F.name + ' — ' + sc.n, base: Math.round(Math.max(7000, (sc.seq || []).length * GD * 1000 + 5000)), get dur() { return Math.round(this.base / (+((window.__S || {}).atsLast || '1') || 1)); }, focus: [] }; }) };
@@ -587,6 +772,8 @@ function showPop(fk, i, x, y) {
 }
 const hidePop = () => { const el = document.getElementById('atspop'); if (el) el.style.display = 'none'; document.querySelectorAll('.atslb.sel').forEach(r => r.classList.remove('sel')); };
 document.addEventListener('click', e => {
+  const m = e.target.closest && e.target.closest('.atsman');
+  if (m) { e.stopPropagation(); e.preventDefault(); hidePop(); const [fk, kind, n] = m.dataset.man.split(':'); manClick(fk, kind, n); return; }
   const r = e.target.closest && e.target.closest('.atslb');
   if (r) { e.stopPropagation(); e.preventDefault(); const [fk, i] = r.dataset.ats.split(':'); showPop(fk, +i, e.clientX, e.clientY); return; }
   if (e.target.closest && e.target.closest('#atspop')) { if (e.target.closest('.ap-x')) hidePop(); return; }
