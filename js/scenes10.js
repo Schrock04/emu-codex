@@ -21,7 +21,7 @@ Object.assign(window.OVCTL, {
   ck45: { scene: 'ck45', label: '상황', def: 'ok', opts: [['ok', 'ADCg AC 측 (처음)'], ['dcset', 'ADS DC로 돌려 둠'], ['mcbon', 'MCB 투입 상태'], ['tods', '교류 구간으로 (AC 절환)'], ['air', '공기 없음'], ['addn', 'ADDN 차단'], ['epan', 'EPanDS 취급']] },
   cks44: { scene: 'cks44', label: '상황', def: 'ok', opts: [['ok', '정상 운전 (처음)'], ['start', '기동'], ['stop', '정지 (IVCN 차단)'], ['warn', '경고장'], ['warn2', '경고장 → 중고장'], ['heavy', '중고장 · RESET'], ['ivf', 'IVF 용손'], ['ext', '외부전원 (SSS)']] },
   ckigbt: { scene: null, label: 'IGBT 속도', def: '0.1', opts: [['0', '❚❚ 멈춤'], ['step', '30° 한 칸'], ['0.05', '1주기 20초'], ['0.1', '1주기 10초'], ['0.25', '1주기 4초'], ['real', '실제 60Hz']] },
-  cks411: { scene: 'cks411', label: '상황', def: 'ok', opts: [['ok', '정상 (처음)'], ['f1', '전부 SIV 고장'], ['f2', '중간 SIV 고장 · ESS ①'], ['f2b', '중간 SIV 고장 · ESS ②'], ['f3', '후부 SIV 고장'], ['pan', '2호차 Pan 하강'], ['essn', 'ESS 자차(N)'], ['esks', 'ESKS ⑧']] },
+  cks411: { scene: 'cks411', label: '상황', def: 'ok', opts: [['ok', '정상 (처음)'], ['f1', '전부 SIV 고장'], ['f2', '중간 SIV 고장 · ESS ①'], ['f2b', '중간 SIV 고장 · ESS ②'], ['f3', '후부 SIV 고장'], ['pan', '2호차 Pan 하강 · EqRe'], ['essn', 'ESS 자차(N)'], ['esks', 'ESKS ⑧']] },
   ckspd: { scene: null, label: '흐름 속도', def: '1', opts: [['0', '❚❚ 정지'], ['0.25', '0.25배'], ['0.5', '0.5배'], ['1', '1배'], ['2', '2배']] },
   ckrst: { scene: null, label: '다시', def: 'x', opts: [['go', '↺ 처음 상태로']] },
   ckc: { scene: null, label: '', def: '', opts: [] },
@@ -2246,7 +2246,9 @@ const U411 = [
   { k: 2, car: 'T1', ex: 925, pan: 735, mcb: 'MCB4', siv: [735, 580], ac: [790, 810, 830], acc: [810, 'AC440V 60Hz'] },
   { k: 3, car: 'TC2', ex: 1388, pan: 1296, mcb: 'MCB8', siv: [1400, 580], ac: [1460, 1480, 1500], acc: [1480, 'AC440V 60Hz'] },
 ];
-const sivWant411 = (s, u) => !!s.st['Pan' + u.k] && s.R[u.mcb].on && s.cat !== false && s.R['IVCN' + u.k].on && !s.fault.has('SIV' + u.k);
+// SIV 입력 DC 1,500V: 자기 Unit Pan · MCB가 없어도 EqRe(전류 평형용 저항기)로 이웃 Unit에서 받으면 정지하지 않음 (교재 4.2.3.1 (8))
+const dc411 = (s, u) => { const v = (s.Vn || {})[`${u.pan},438`]; return v == null ? (!!s.st['Pan' + u.k] && s.R[u.mcb].on && s.cat !== false) : v > 50; };
+const sivWant411 = (s, u) => dc411(s, u) && s.R['IVCN' + u.k].on && !s.fault.has('SIV' + u.k);
 const unitAC411 = (s, u) => ((s.Vn || {})[`${u.ac[0]},640`] || 0) > 30;
 FIGS['s411'] = {
   title: '[그림 4-11] 연장급전 간략도', def: 'ok', batV: 100, hv: 1, sect: 'AC', spd: 1.6, view: [1600, 750],
@@ -2261,7 +2263,7 @@ FIGS['s411'] = {
     f2: { n: '중간 Unit(T1) SIV 중고장 → ESPS · ESS ① → 3호차 ESK (전부 SIV가 공급)', go: [[1.5, 'flt:2:1'], [4.5, 'esps:x:1']] },
     f2b: { n: '중간 Unit SIV 중고장 · ESS ② 위치 → 6호차 ESK (후부 SIV가 공급)', st: { ESS2: '②' }, go: [[1.5, 'flt:2:1'], [4.5, 'esps:x:1']] },
     f3: { n: '후부 Unit(TC2) SIV 중고장 → ESPS 취급 → 6호차 ESK 투입', go: [[1.5, 'flt:3:1'], [4.5, 'esps:x:1']] },
-    pan: { n: '2호차 Pan 하강 (완전부동) → IVCN 직접 차단 → 연장급전', go: [[1.5, 'pdn:1:0'], [5, 'ivcn:1:0']] },
+    pan: { n: '2호차 Pan 하강 (완전부동) → EqRe로 SIV 계속 가동 → IVCN 직접 차단 → 연장급전', go: [[1.5, 'pdn:1:0'], [5, 'ivcn:1:0']] },
     essn: { n: '고장차 ESS가 자차(N) 위치 → 연장급전 안 됨', st: { ESS1: 'N' }, go: [[1.5, 'flt:1:1'], [4.5, 'esps:x:1']] },
     esks: { n: '3호차 ESKS가 ⑧ 위치 → 연장급전 안 됨', st: { ESKS1: '⑧' }, go: [[1.5, 'flt:1:1'], [4.5, 'esps:x:1']] },
   },
@@ -2292,7 +2294,7 @@ FIGS['s411'] = {
       U411.forEach(x => { if (s.fault.has('SIV' + x.k) && s.R['IVCN' + x.k].on) { s.R['IVCN' + x.k].on = false; logEv(s, `고장차(${x.car}) SIVFR(a) → IVCN Trip 코일 → IVCN 자체 차단`); } });
       update(s); return true;
     }
-    if (a === 'pdn') { s.st['Pan' + id] = false; logEv(s, `${id === '1' ? 2 : id === '2' ? 4 : 8}호차 Pan 하강 → 그 Unit SIV DC 1,500V 끊김`); update(s); return true; }
+    if (a === 'pdn') { s.st['Pan' + id] = false; logEv(s, `${id === '1' ? 2 : id === '2' ? 4 : 8}호차 Pan 하강 → 이웃 Unit DC 1,500V가 EqRe로 들어와 SIV는 계속 가동`); update(s); return true; }
     if (a === 'ivcn') { s.R['IVCN' + id].on = v === '1'; logEv(s, `${u.car} 배전반 IVCN ${v === '1' ? '투입' : '수동 차단'}`); update(s); return true; }
     return false;
   },
@@ -2352,7 +2354,7 @@ FIGS['s411'] = {
     M.deco += tx(330, 572, 'DC1500V', 'tiny', 'middle') + tx(1330, 600, 'DC1500V', 'tiny', 'middle');
     [[442, 570, 610, 735], [735, 1030, 1070, 1296]].forEach(([a, b1, b2, c]) => {
       W(M, [a, 438], [b1, 438], 'hv', [], { vt: 'dc1500', nm: 'EqRe 쪽 (DC 1,500V)' }); W(M, [b2, 438], [c, 438], 'hv', [], { vt: 'dc1500', nm: 'EqRe 쪽 (DC 1,500V)' });
-      M.top += `<g class="ckeq" data-ckeq="1"><rect x="${b1}" y="429" width="${b2 - b1}" height="18" style="fill:#8a939b;stroke:#c9d1d9;stroke-width:1.2"/></g>` + tx((b1 + b2) / 2, 466, 'EqRe', 'tiny', 'middle');
+      Cp(M, 'res', 'EqRe' + (a === 442 ? 1 : 2), [b1, 438], [b2, 438], { ln: 'hv', lab: 'EqRe', dk: 'EqRe', lp: [0, 30, 'middle'] });
     });
     // 연장급전 제어: 103선 → ESKN → IVCN(b) → ESS → 168선 → ESKS ⑩ → ESK 코일
     U411.forEach(u => {
@@ -3388,6 +3390,7 @@ const DESC = {
   ESKS: ['연장급전 접촉기 스위치', 'ESKS', 'ESK가 있는 T차(3 · 6호차) 배전반. 6 · 10량 편성은 "T"(⑩) 위치, 8량은 "N" 위치. 연장급전이 안 되면 확인해요. 눌러서 ⑩ ↔ ⑧.'],
   ESKc: ['ESK 투입 코일', 'ESK', '168선 → T차 ESKS ⑩ → ESK 투입 코일 여자 → ESK 투입.'],
   ESKm: ['연장급전 접촉기', 'ESK : Extension Supply Contactor', 'T차(3 · 6호차) 하부. 투입되면 정상 SIV의 AC 440V를 고장 Unit에 공급해요.'],
+  EqRe: ['전류 평형용 저항기', 'EqRe', 'Unit 사이 DC 1,500V 선을 잇는 저항. AC 구간 교-교 절연구간을 지날 때처럼 한 Unit의 Pan에 전기가 없어도, 정상인 Unit의 전원이 EqRe로 들어와 평형을 맞추므로 SIV가 정지하지 않고 통과해요 (교재 4.2.3.1 (8), 그림 4-5).'],
   BatKN1: ['축전지 접촉기 회로차단기 1', 'NFB BatK', '102선 → BatKN1 → 102a선 → 제동 제어기 접점(S2) → 104선. 제동 핸들을 투입한 TC차에서 104선에 축전지 전압을 보냅니다.'],
   BatKN2: ['축전지 접촉기 회로차단기 2', 'NFB BatK', '104선 → Dd → BatKN2 → BatK 코일 → LGS. 전 · 후부 TC차와 T1차에 있습니다.'],
   BatN1: ['축전지 회로차단기 1', 'NFB Battery', 'Bat → 101선 → BatN1 → 102선. 102선에는 항상 축전지 전압이 가압되어 있습니다.'],
@@ -4024,7 +4027,7 @@ TOPICS.push(
       { at: [800, 380], set: SET('s411', 'f1', 'reset'), cap: '<b>전부 Unit SIV 중고장</b> → 그 Unit AC 440V 끊김 → 운전실 <b>ESPS</b> 취급 → 고장차 IVCN 자체 차단 → <b>103선 → ESKN → IVCN(b) → ESS ② → 168선 → 3호차 ESKS ⑩ → ESK 코일</b> → ESK 투입 → 중간 Unit SIV가 전부 Unit까지 공급', dur: 13000, focus: [] },
       { at: [800, 380], set: SET('s411', 'f2', 'reset'), cap: '<b>중간 Unit(T1) SIV 고장</b> → ESS <b>①</b>(설정 위치) → 3호차 ESK → <b>전부 SIV</b>가 6량 담당. ② 위치면 6호차 ESK → 후부 SIV가 7량을 맡아 부하가 커서 ①로 둬요', dur: 12000, focus: [] },
       { at: [800, 380], set: SET('s411', 'f3', 'reset'), cap: '<b>후부 Unit SIV 고장</b> → 후부 TC차 IVCN 차단 → ESS → 168선 → <b>6호차 ESKS ⑩ → ESK</b> 투입 → 중간 Unit SIV가 후부 Unit 공급', dur: 11000, focus: [] },
-      { at: [800, 380], set: SET('s411', 'pan', 'reset'), cap: 'SIV 고장이 아닌 경우(Pan 하강 · 완전부동 등)는 ESPS로 안 되고 <b>고장차 배전반 IVCN을 직접 차단</b>해야 연장급전이 돼요', dur: 11000, focus: [] },
+      { at: [800, 380], set: SET('s411', 'pan', 'reset'), cap: '2호차 Pan을 내려도 중간 Unit DC 1,500V가 <b>EqRe(전류 평형용 저항기)</b>로 들어와 TC1 SIV는 멈추지 않아요(절연구간 통과용). SIV 고장이 아닌 경우(Pan 하강 · 완전부동 등)는 ESPS로 안 되고 <b>고장차 배전반 IVCN을 직접 차단</b>해야 연장급전이 돼요', dur: 15000, focus: [] },
       { at: [800, 380], set: SET('s411', 'essn', 'reset'), cap: '연장급전이 안 되면 <b>ESS가 자차(N)</b> 위치인지, T차 <b>ESKS가 ⑩(T) 위치</b>인지 확인해요. 직접 해 보세요: 그림의 <b>Pan · MCB · ESKN · IVCN · ESS · ESKS</b>를 누르고, <b>SIV</b>를 누르면 고장 ↔ 복귀', dur: 12000, focus: [] },
     ] }
 );

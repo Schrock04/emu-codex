@@ -32,6 +32,8 @@ button{font:inherit;color:inherit;cursor:pointer}
 .tab.on{border-color:var(--ink);color:var(--ink);background:#111}
 .cy-btn{border:1px solid var(--line2);background:transparent;color:var(--soft);padding:6px 12px;font-family:var(--disp);font-size:10px;letter-spacing:.2em}
 .cy-btn:hover{border-color:var(--ink);color:var(--ink)}
+.cbt-btn{margin-left:auto;border-color:var(--yel);color:var(--yel);font-family:var(--kr);font-size:12px;font-weight:500;letter-spacing:.04em;padding:6px 14px}
+.cbt-btn:hover{background:var(--yel);color:#000;border-color:var(--yel)}
 
 /* ---------- layout ---------- */
 .layout{display:grid;grid-template-columns:120px 1fr;gap:14px;padding:14px}
@@ -256,7 +258,7 @@ table.cy th{color:var(--soft);font-weight:400}
   .tabs{flex:1 1 100%;order:3;gap:4px}
   .tab{padding:5px 8px;font-size:9px}
   .tab b{font-size:11px;margin-left:3px}
-  #btn-intro{margin-left:auto}
+  #btn-cbt{margin-left:auto}
   .layout{grid-template-columns:1fr;padding:8px}
   .side{position:static;max-height:none}
   .topics{flex-direction:row;overflow-x:auto}

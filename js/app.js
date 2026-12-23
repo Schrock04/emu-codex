@@ -162,6 +162,8 @@ function startIntro() {
   S.playing = true; applyStep(0); syncPlayBtn();
 }
 $('#btn-intro').onclick = startIntro;
+// CBT 풀어보기: 새 브라우저 창 (cbt.html)
+$('#btn-cbt').onclick = () => { const w = Math.min(1280, screen.availWidth - 40), h = Math.min(960, screen.availHeight - 60); const win = window.open('cbt.html', 'emu_cbt', `popup=yes,width=${w},height=${h},left=${Math.max(0, (screen.availWidth - w) / 2)},top=${Math.max(0, (screen.availHeight - h) / 2)}`); if (win) win.focus(); else location.href = 'cbt.html'; };
 $('.brand').onclick = startIntro;
 
 /* ---------- 시뮬레이션 설정 ---------- */
