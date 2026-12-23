@@ -18,7 +18,7 @@ Object.assign(window.OVCTL, {
   ck41: { scene: 'ck41', label: '상황', def: 'dc', opts: [['dc', '직류 DC 1,500V'], ['ac', '교류 AC 25,000V'], ['dcdn', '직류 · Pan 하강'], ['acdn', '교류 · Pan 하강'], ['dcoff', '직류 · 단전'], ['acoff', '교류 · 단전']] },
   ck42: { scene: 'ck42', label: '상황', def: 'dc', opts: [['dc', '직류 · Pan 하강 (처음)'], ['dcup', '직류 · Pan 상승'], ['dead', '직류 · 잠깐 단전'], ['ac', '교류 · Pan 하강'], ['acup', '교류 · Pan 상승'], ['mcbn2', 'M′① MCBN2 차단'], ['mcbn1', 'M′① MCBN1 차단']] },
   ck43: { scene: 'ck43', label: '상황', def: 'dc', opts: [['dc', '직류 · Pan 하강 (처음)'], ['dcup', '직류 · Pan 상승'], ['ac', '교류 · Pan 하강'], ['dead', '직류 · 잠깐 단전'], ['plpn', 'M′① PLPN 차단'], ['mcbn2', 'M′① MCBN2 차단'], ['rear', '후부 운전실']] },
-  ck45: { scene: 'ck45', label: '상황', def: 'ok', opts: [['ok', 'ADCg AC 측 (처음)'], ['dcset', 'ADS DC로 돌려 둠'], ['mcbon', 'MCB 투입 상태'], ['tods', '교류 구간으로 (AC 절환)'], ['air', '공기 없음'], ['addn', 'ADDN 차단'], ['epan', 'EPanDS 취급']] },
+  ck45: { scene: 'ck45', label: '상황', def: 'ok', opts: [['ok', 'ADCg AC 측 (처음)'], ['dcset', 'ADS DC로 돌려 둠'], ['dcdone', 'DC 측 절환 완료'], ['mcbon', 'MCB 투입 상태'], ['tods', '교류 구간으로 (AC 절환)'], ['air', '공기 없음'], ['addn', 'ADDN 차단'], ['epan', 'EPanDS 취급']] },
   cks44: { scene: 'cks44', label: '상황', def: 'ok', opts: [['ok', '정상 운전 (처음)'], ['start', '기동'], ['stop', '정지 (IVCN 차단)'], ['warn', '경고장'], ['warn2', '경고장 → 중고장'], ['heavy', '중고장 · RESET'], ['ivf', 'IVF 용손'], ['ext', '외부전원 (SSS)']] },
   ckigbt: { scene: null, label: 'IGBT 속도', def: '0.1', opts: [['0', '❚❚ 멈춤'], ['step', '30° 한 칸'], ['0.05', '1주기 20초'], ['0.1', '1주기 10초'], ['0.25', '1주기 4초'], ['real', '실제 60Hz']] },
   cks411: { scene: 'cks411', label: '상황', def: 'ok', opts: [['ok', '정상 (처음)'], ['f1', '전부 SIV 고장'], ['f2', '중간 SIV 고장 · ESS ①'], ['f2b', '중간 SIV 고장 · ESS ②'], ['f3', '후부 SIV 고장'], ['pan', '2호차 Pan 하강 · EqRe'], ['essn', 'ESS 자차(N)'], ['esks', 'ESKS ⑧']] },
@@ -858,6 +858,7 @@ FIGS['45'] = {
   sc: {
     ok: { n: 'Pan 상승 · DC등 점등 확인 — ADS AC 위치, ADCg AC 측, MCB 차단 (처음)', ads: 'AC' },
     dcset: { n: 'ADS를 DC 위치로 돌려 둔 상태 (MCBCS 누르기 전)', ads: 'DC' },
+    dcdone: { n: 'DC 측 절환 완료 — ADS DC, ADCg DC 측, ADDR1 · 2 여자 (교재 그림 2-45 상태)', ads: 'DC', rel: { ADCg: 1, MCBHR: 1 } },
     mcbon: { n: 'MCB 투입 상태에서 ADS를 DC로 전환', ads: 'DC', rel: { MCB: 1, MCBHR: 1 } },
     tods: { n: '교류 구간 (AC등 점등) — ADCg DC 측, ADS를 AC로 돌려 둠', ads: 'AC', rel: { ADCg: 1 } },
     air: { n: '공기 없음 — ADCg가 움직이지 못함', ads: 'DC', fault: ['AIR'] },
@@ -4008,7 +4009,7 @@ TOPICS.push(
       { at: [1200, 630], set: SET('45', 'ok', 'none'), cap: 'ADCg DC 측 보조 접점 닫힘 → <b>8a → ADCg(DC) → ADDR1 · 2</b> 여자. ADDR 연동은 MCB 투입 회로에 쓰여 전차선 전원과 회로가 맞지 않으면 <b>MCB 투입 안 됨</b>', dur: 9000, focus: [] },
       { at: [1200, 630], set: SET('45', 'mcbon', 'none'), cap: '<b>MCB가 투입된 채</b> ADS를 돌리면 MCB(차단 보조 접점)이 열려 있어 <b>ADCg가 절환되지 않아요</b>', dur: 8000, focus: [] },
       { at: [1200, 630], set: SET('45', 'tods', 'pb:MCBCS:2.4'), cap: '교류 구간(AC등 점등): ADS AC → MCBCS → <b>7선 → ADAN → 7a → MCB(차단) → 7b → ADCg AC 측 코일 → 100b3</b> → AC 측 절환 → <b>ADAR1 · 2</b> 여자', dur: 10000, focus: [] },
-      { at: [1200, 630], set: SET('45', 'ok', 'none'), cap: '직접 해 보세요: <b>ADS · MCBCS · MCBOS · EPanDS · MCB · ADAN · ADDN</b>을 눌러요. MCBOS를 누르면 MCBHR(O) → Reset → 1선 무가압.', dur: 7000, focus: [] },
+      { at: [1200, 630], set: SET('45', 'dcdone', 'reset'), cap: '정리: 직류 구간 <b>DC 측 절환 완료</b> (교재 그림 2-45와 같은 상태) — ADS DC → 8선 → ADDN → 8a → <b>ADCg DC 측 보조 접점 투입</b> → ADDR1 · 2 여자. 직접 해 보세요: <b>ADS · MCBCS · MCBOS · EPanDS · MCB · ADAN · ADDN</b>을 눌러요. MCBOS를 누르면 MCBHR(O) → Reset → 1선 무가압.', dur: 9000, focus: [] },
     ] },
   { id: 'cks44', tab: 'ckt', ic: 'SIV', name: 'SIV 주 회로도 (그림 4-4)', scene: 'cks44', ctl: ['ov_cks44', 'ov_ckigbt', 'ov_ckspd', 'ov_ckrst'], pins: [], no3d: true,
     steps: [
