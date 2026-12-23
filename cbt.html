@@ -4,40 +4,118 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>CBT 풀어보기 // EMU CODEX</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&family=Noto+Sans+KR:wght@400;500;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
-<style>
-  :root{--bg:#000;--line:#232323;--line2:#3a3a3a;--ink:#d6e4f0;--soft:#8a97a6;--faint:#4a525c;--yel:#ffcf5a;
-    --kr:"Noto Sans KR","Inter",system-ui,sans-serif;--disp:"Inter","Noto Sans KR",sans-serif;--mono:"JetBrains Mono",ui-monospace,monospace}
-  *{box-sizing:border-box}
-  html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family:var(--kr)}
-  body{display:flex;flex-direction:column}
-  .top{display:flex;align-items:center;gap:20px;padding:14px 20px;border-bottom:1px solid var(--line)}
-  .logo-t{font-family:var(--disp);font-weight:500;font-size:15px;letter-spacing:.42em}
-  .top small{display:block;color:var(--soft);font-size:10.5px;margin-top:2px}
-  .tag{margin-left:auto;border:1px solid var(--yel);color:var(--yel);padding:6px 14px;font-size:12px;font-weight:500}
-  main{flex:1;display:flex;align-items:center;justify-content:center;padding:24px}
-  .box{border:1px solid var(--line2);padding:40px 48px;max-width:560px;width:100%;text-align:center}
-  .box h1{margin:0 0 10px;font-size:22px;font-weight:500}
-  .box p{margin:0;color:var(--soft);font-size:14px;line-height:1.7}
-  .k{font-family:var(--mono);font-size:10px;letter-spacing:.3em;color:var(--faint);margin-bottom:18px}
-  .x{margin-top:28px;border:1px solid var(--line2);background:transparent;color:var(--soft);padding:7px 16px;font:inherit;font-size:12px;cursor:pointer}
-  .x:hover{border-color:var(--ink);color:var(--ink)}
-</style>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-gov-dynamic-subset.min.css">
+<link rel="stylesheet" href="css/cbt.css?v=202612232214">
 </head>
 <body>
-<header class="top">
-  <div><span class="logo-t">EMU CODEX</span><small>제2종 전기차량 · CBT 기출문제</small></div>
-  <span class="tag">CBT 풀어보기</span>
-</header>
-<main id="cbt">
-  <div class="box">
-    <div class="k">CBT // 준비 중</div>
-    <h1>기출문제 준비 중</h1>
-    <p>이 창에 제2종 전기차량 운전면허 기출문제가 들어갈 예정이에요.</p>
-    <button class="x" onclick="window.close()">창 닫기</button>
+<!-- Q-net 필기 CBT 화면 구성(큐넷 'CBT 체험하기' 안내 이미지 기준)을 따라 만든 연습 화면 -->
+<div id="app">
+  <header class="hd">
+    <span class="seat" id="seat">01</span>
+    <h1 id="ttl">-</h1>
+    <div class="who"><div><span>수험번호 :</span> <b id="eno">-</b></div><div><span>수험자명 :</span> <b id="enm">-</b></div></div>
+  </header>
+
+  <!-- 문제 풀이 화면 -->
+  <section id="exam" class="exam">
+    <div class="body">
+      <div class="sbar">
+        <div class="subj" id="subj">-</div>
+        <div class="tools">
+          <div class="tg"><span class="tl">글자<br>크기</span>
+            <button class="tb on" data-fs="0" title="기본"><i class="mg"></i><em>기본</em></button>
+            <button class="tb" data-fs="1" title="확대"><i class="mg plus"></i><em>확대</em></button>
+          </div>
+          <div class="tg"><span class="tl">화면<br>배치</span>
+            <button class="tb ly" data-ly="1" title="1단 배치"><i class="ly1"></i></button>
+            <button class="tb ly on" data-ly="2" title="2단 배치"><i class="ly2"></i></button>
+            <button class="tb ly" data-ly="0" title="한 문제씩"><i class="ly0"></i></button>
+          </div>
+          <button class="calcb" id="calcb"><i class="ci"></i>계산기</button>
+        </div>
+      </div>
+      <div class="qarea" id="qarea"></div>
+    </div>
+
+    <aside class="side">
+      <div class="time">
+        <div class="lim"><small>제한 시간</small><b id="lim">-</b></div>
+        <div class="left" id="left">--:--</div>
+      </div>
+      <div class="omrh">답안 표기란</div>
+      <div class="psel"><b>과목선택</b><select id="psel"></select></div>
+      <div class="omr" id="omr"></div>
+    </aside>
+
+    <footer class="ft">
+      <div class="fl">
+        <button class="fb all" id="b-all">전체 문제(<span>0</span>)</button>
+        <button class="fb rem" id="b-rem">남은 문제(<span>0</span>)</button>
+        <button class="fb chk" id="b-chk">체크 문제(<span>0</span>)</button>
+      </div>
+      <div class="pager"><button class="pv" id="pv">‹ 이전</button><span id="pg">1 / 1</span><button class="nx" id="nx">다음 ›</button></div>
+      <button class="fb lock" id="b-lock">화면 잠금</button>
+      <button class="submit" id="b-sub">답안 제출 <i class="arr"></i></button>
+    </footer>
+  </section>
+
+  <!-- 답안 제출 확인 화면 -->
+  <section id="review" class="review" hidden>
+    <div class="rv">
+      <div class="info">
+        <div class="ih">수험자 정보</div>
+        <table id="itbl"></table>
+      </div>
+      <div class="rgrid">
+        <div class="rh">답안표기란</div>
+        <div class="rcols" id="rcols"></div>
+        <p class="rnote">* 문항번호를 클릭하면 해당 문항으로 이동합니다.</p>
+      </div>
+    </div>
+    <footer class="ft ft2">
+      <button class="fb back" id="b-back">↩ 답안 수정</button>
+      <button class="final" id="b-final">답안 최종 제출 <i class="arr"></i></button>
+    </footer>
+  </section>
+
+  <!-- 시험 결과 -->
+  <section id="result" class="result" hidden>
+    <div class="rs">
+      <h2 id="r-h">-</h2>
+      <p class="rsub">연습용 화면이에요. 실제 시험 결과와는 관계가 없어요.</p>
+      <table class="rt" id="r-t"></table>
+      <table class="rt2" id="r-t2"></table>
+      <p class="rq">득점 및 가채점결과를 확인하셨습니까?</p>
+      <div class="rbtn"><button id="b-rv">문제 다시 보기</button><button id="b-done" class="ok">확인 완료</button></div>
+    </div>
+  </section>
+</div>
+
+<!-- 목록 팝업 (남은 · 체크 · 전체 문제) -->
+<div class="dim" id="lp" hidden><div class="pop lp"><div class="ph"><b id="lp-t">-</b><button class="px" data-close>×</button></div><p class="pn">* 번호 클릭시 해당 문제로 이동합니다.</p><div class="nums" id="lp-n"></div></div></div>
+
+<!-- 확인 팝업 -->
+<div class="dim" id="cf" hidden><div class="pop cf"><div class="ph red"><b>답안 제출</b></div><p id="cf-m">-</p><div class="cbtn"><button class="yes" id="cf-y">✓ 확인</button><button class="no" data-close>✕ 취소</button></div></div></div>
+
+<!-- 계산기 -->
+<div class="calc" id="calc" hidden>
+  <div class="ch"><b>계산기</b><button class="px" id="calc-x">×</button></div>
+  <input id="calc-v" value="0" readonly>
+  <div class="ck" id="calc-k"></div>
+</div>
+
+<!-- 화면 잠금 -->
+<div class="lockov" id="lock" hidden>
+  <div class="lk">
+    <h3>화면 잠금 상태입니다.</h3>
+    <p>잠금을 해제하려면 생년월일 란에 <b>주민등록번호 앞 6자리</b>를 입력 후<br>본인확인 버튼을 클릭하시면 잠금해제가 됩니다.</p>
+    <table id="lk-t"></table>
+    <p class="lkm" id="lk-m"></p>
+    <button id="lk-ok">본인 확인</button>
   </div>
-</main>
+</div>
+
+<script src="js/cbt_data.js?v=202612232214"></script>
+<script src="js/cbt.js?v=202612232214"></script>
 </body>
 </html>
