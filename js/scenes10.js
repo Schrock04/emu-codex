@@ -19,11 +19,15 @@ Object.assign(window.OVCTL, {
   ck42: { scene: 'ck42', label: '상황', def: 'dc', opts: [['dc', '직류 · Pan 하강 (처음)'], ['dcup', '직류 · Pan 상승'], ['dead', '직류 · 잠깐 단전'], ['ac', '교류 · Pan 하강'], ['acup', '교류 · Pan 상승'], ['mcbn2', 'M′① MCBN2 차단'], ['mcbn1', 'M′① MCBN1 차단']] },
   ck43: { scene: 'ck43', label: '상황', def: 'dc', opts: [['dc', '직류 · Pan 하강 (처음)'], ['dcup', '직류 · Pan 상승'], ['ac', '교류 · Pan 하강'], ['dead', '직류 · 잠깐 단전'], ['plpn', 'M′① PLPN 차단'], ['mcbn2', 'M′① MCBN2 차단'], ['rear', '후부 운전실']] },
   ck45: { scene: 'ck45', label: '상황', def: 'ok', opts: [['ok', 'ADCg AC 측 (처음)'], ['dcset', 'ADS DC로 돌려 둠'], ['mcbon', 'MCB 투입 상태'], ['tods', '교류 구간으로 (AC 절환)'], ['air', '공기 없음'], ['addn', 'ADDN 차단'], ['epan', 'EPanDS 취급']] },
+  cks44: { scene: 'cks44', label: '상황', def: 'ok', opts: [['ok', '정상 운전 (처음)'], ['start', '기동'], ['stop', '정지 (IVCN 차단)'], ['warn', '경고장'], ['warn2', '경고장 → 중고장'], ['heavy', '중고장 · RESET'], ['ivf', 'IVF 용손'], ['ext', '외부전원 (SSS)']] },
+  ckigbt: { scene: null, label: 'IGBT 속도', def: '0.1', opts: [['0', '❚❚ 멈춤'], ['step', '30° 한 칸'], ['0.05', '1주기 20초'], ['0.1', '1주기 10초'], ['0.25', '1주기 4초'], ['real', '실제 60Hz']] },
+  cks411: { scene: 'cks411', label: '상황', def: 'ok', opts: [['ok', '정상 (처음)'], ['f1', '전부 SIV 고장'], ['f2', '중간 SIV 고장 · ESS ①'], ['f2b', '중간 SIV 고장 · ESS ②'], ['f3', '후부 SIV 고장'], ['pan', '2호차 Pan 하강'], ['essn', 'ESS 자차(N)'], ['esks', 'ESKS ⑧']] },
   ckspd: { scene: null, label: '흐름 속도', def: '1', opts: [['0', '❚❚ 정지'], ['0.25', '0.25배'], ['0.5', '0.5배'], ['1', '1배'], ['2', '2배']] },
   ckrst: { scene: null, label: '다시', def: 'x', opts: [['go', '↺ 처음 상태로']] },
   ckc: { scene: null, label: '', def: '', opts: [] },
 });
 OVCTL.ckspd.live = () => false;
+OVCTL.ckigbt.live = (v, S) => { if (v === 'step') { if (SIM && SIM.q && SIM.q.inv) { SIM.ph = (Math.floor(SIM.ph / 30) * 30 + 30) % 360; if (SIM.F.igbt) SIM.F.igbt(SIM); } S.ckigbt = '0'; } return false; };
 OVCTL.ckrst.live = (v, S) => { if (SIM) { initSim(SIM.fk, SIM.sk, document.getElementById('ckroot')); } S.ckrst = 'x'; return false; };
 const V = (S, k) => S[k] || OVCTL[k].def;
 
@@ -32,7 +36,7 @@ const COL = { '1': '#5aa9ff', '1d': '#5aa9ff', '1e': '#5aa9ff', '1b': '#ffcf5a',
 const DIM = '#3b4249', INK = '#c9d1d9', GRN = '#5fd38d', RED = '#ff4d4d', YEL = '#ffcf5a';
 const SPEED = 300;            // 전기가 퍼지는 빠르기 (그림 px / 초, 1배)
 const HOLD = 0.35;            // 코일에 전기가 닿은 뒤 여자까지
-const HALF = { c: 19, nfb: 19, lgs: 19, pb: 19, mc: 11, coil: 22, lamp: 14, d: 10, mot: 18, res: 14, bk: 34, bat: 34, acmg: 19, jp: 14, siv: 2, vm: 20, ri: 0.1, mx: 20, ads: 24, pan: 30, ptp: 40, pts: 40, brg: 40, cap: 10, ld: 3, flt: 30, ms: 19, sw: 19, bz: 16, btn: 2, gate: 30, td: 56 };
+const HALF = { c: 19, nfb: 19, lgs: 19, pb: 19, mc: 11, coil: 22, lamp: 14, d: 10, mot: 18, res: 14, bk: 34, bat: 34, acmg: 19, jp: 14, siv: 2, vm: 20, ri: 0.1, mx: 20, ads: 24, pan: 30, ptp: 40, pts: 40, brg: 40, cap: 10, ld: 3, flt: 30, ms: 19, sw: 19, bz: 16, btn: 2, gate: 30, td: 56, fuse: 16, ind: 24, thy: 10 };
 const PANUP = 6, PANDN = 3;   // Pan 상승 · 하강 화면 시간 (실제 10~14초 · 4~6초)
 
 /* ---------- 모델 만들기 도구 ---------- */
@@ -2234,6 +2238,424 @@ FIGS['a46w'] = Object.assign({}, ATC2, {
 });
 
 /* =========================================================
+   그림 4-11 연장급전 간략도 (고압보조 장치)
+   ========================================================= */
+// 10량 편성: 전부 Unit(0~2호차, TC1 SIV) · 중간 Unit(3~5호차, T1 SIV) · 후부 Unit(6~9호차, TC2 SIV)
+const U411 = [
+  { k: 1, car: 'TC1', ex: 223, pan: 442, mcb: 'MCB2', siv: [223, 580], ac: [92, 121, 152], acc: [140, 'AC440V 60Hz'] },
+  { k: 2, car: 'T1', ex: 925, pan: 735, mcb: 'MCB4', siv: [735, 580], ac: [790, 810, 830], acc: [810, 'AC440V 60Hz'] },
+  { k: 3, car: 'TC2', ex: 1388, pan: 1296, mcb: 'MCB8', siv: [1400, 580], ac: [1460, 1480, 1500], acc: [1480, 'AC440V 60Hz'] },
+];
+const sivWant411 = (s, u) => !!s.st['Pan' + u.k] && s.R[u.mcb].on && s.cat !== false && s.R['IVCN' + u.k].on && !s.fault.has('SIV' + u.k);
+const unitAC411 = (s, u) => ((s.Vn || {})[`${u.ac[0]},640`] || 0) > 30;
+FIGS['s411'] = {
+  title: '[그림 4-11] 연장급전 간략도', def: 'ok', batV: 100, hv: 1, sect: 'AC', spd: 1.6, view: [1600, 750],
+  relays: {
+    ESK1: { nm: 'ESK (3호차 T)', t1: '여자 → 투입', t0: '무여자 → 개방' }, ESK2: { nm: 'ESK (6호차 T)', t1: '여자 → 투입', t0: '무여자 → 개방' },
+    MCB2: { hide: 1, nm: 'MCB (2호차 M′)', ext: 1, def: 1, t1: '투입', t0: '차단' }, MCB4: { hide: 1, nm: 'MCB (4호차 M′)', ext: 1, def: 1, t1: '투입', t0: '차단' }, MCB8: { hide: 1, nm: 'MCB (8호차 M′)', ext: 1, def: 1, t1: '투입', t0: '차단' },
+    IVCN1: { nm: 'IVCN (TC1)', ext: 1, def: 1, t1: '투입 (ON)', t0: '차단 (OFF)' }, IVCN2: { nm: 'IVCN (T1)', ext: 1, def: 1, t1: '투입 (ON)', t0: '차단 (OFF)' }, IVCN3: { nm: 'IVCN (TC2)', ext: 1, def: 1, t1: '투입 (ON)', t0: '차단 (OFF)' },
+  },
+  sc: {
+    ok: { n: '정상 — SIV 3대가 각 Unit에 AC 440V 공급 (ESK 개방)' },
+    f1: { n: '전부 Unit(TC1) SIV 중고장 → ESPS 취급 → 3호차 ESK 투입', go: [[1.5, 'flt:1:1'], [4.5, 'esps:x:1']] },
+    f2: { n: '중간 Unit(T1) SIV 중고장 → ESPS · ESS ① → 3호차 ESK (전부 SIV가 공급)', go: [[1.5, 'flt:2:1'], [4.5, 'esps:x:1']] },
+    f2b: { n: '중간 Unit SIV 중고장 · ESS ② 위치 → 6호차 ESK (후부 SIV가 공급)', st: { ESS2: '②' }, go: [[1.5, 'flt:2:1'], [4.5, 'esps:x:1']] },
+    f3: { n: '후부 Unit(TC2) SIV 중고장 → ESPS 취급 → 6호차 ESK 투입', go: [[1.5, 'flt:3:1'], [4.5, 'esps:x:1']] },
+    pan: { n: '2호차 Pan 하강 (완전부동) → IVCN 직접 차단 → 연장급전', go: [[1.5, 'pdn:2:0'], [5, 'ivcn:1:0']] },
+    essn: { n: '고장차 ESS가 자차(N) 위치 → 연장급전 안 됨', st: { ESS1: 'N' }, go: [[1.5, 'flt:1:1'], [4.5, 'esps:x:1']] },
+    esks: { n: '3호차 ESKS가 ⑧ 위치 → 연장급전 안 됨', st: { ESKS1: '⑧' }, go: [[1.5, 'flt:1:1'], [4.5, 'esps:x:1']] },
+  },
+  init(s) { s.siv = {}; s.sivT = {}; U411.forEach(u => { s.siv['SIV' + u.k] = sivWant411(s, u); }); },
+  settle(s) { let ch = false; U411.forEach(u => { const w = sivWant411(s, u); if (s.siv['SIV' + u.k] !== w) { s.siv['SIV' + u.k] = w; ch = true; } }); return ch; },
+  act(s, e, how) {
+    if (e.k !== 'siv') return false;
+    if (how === 'down') { const on = !s.fault.has(e.id); if (on) s.fault.add(e.id); else s.fault.delete(e.id); logEv(s, `${U411[+e.id.slice(3) - 1].car} SIV ${on ? '중고장 → 정지 (SIVFR 여자)' : '고장 복귀 (RS)'}`); update(s); this.paint(s); }
+    return true;
+  },
+  tick(s, dt) {
+    let ch = false;
+    U411.forEach(u => {
+      const id = 'SIV' + u.k, w = sivWant411(s, u);
+      if (!w) { s.sivT[id] = 0; if (s.siv[id]) { s.siv[id] = false; logEv(s, `${u.car} SIV 정지 → 그 Unit AC 440V 끊김`); ch = true; } return; }
+      if (s.siv[id]) return;
+      s.sivT[id] = (s.sivT[id] || 0) + dt;
+      if (s.sivT[id] >= 2.5) { s.siv[id] = true; logEv(s, `${u.car} SIV 기동 → AC 440V 출력`); ch = true; }
+    });
+    if (ch) update(s);
+    if (ch || Math.floor(s.T * 4) !== Math.floor((s.T - dt) * 4)) this.paint(s);
+  },
+  cmd(s, a, id, v) {
+    const u = U411.find(x => String(x.k) === id);
+    if (a === 'flt') { s.fault.add('SIV' + id); logEv(s, `${u.car} SIV 중고장 → SIVFR 여자 (Fault등 · 차측등)`); update(s); return true; }
+    if (a === 'esps') {
+      logEv(s, '운전실 ESPS 취급 → ESAR 여자');
+      U411.forEach(x => { if (s.fault.has('SIV' + x.k) && s.R['IVCN' + x.k].on) { s.R['IVCN' + x.k].on = false; logEv(s, `고장차(${x.car}) SIVFR(a) → IVCN Trip 코일 → IVCN 자체 차단`); } });
+      update(s); return true;
+    }
+    if (a === 'pdn') { s.st['Pan' + id] = false; logEv(s, `${id === '2' ? 2 : id === '4' ? 4 : 8}호차 Pan 하강 → 그 Unit SIV DC 1,500V 끊김`); update(s); return true; }
+    if (a === 'ivcn') { s.R['IVCN' + id].on = v === '1'; logEv(s, `${u.car} 배전반 IVCN ${v === '1' ? '투입' : '수동 차단'}`); update(s); return true; }
+    return false;
+  },
+  build(M) {
+    M.defc = COL['102'];
+    // 전차선 · Pan · MCB
+    M.deco += tx(800, 46, '전차선 전원 : AC 25kV (DC 1.5kV)', 'tiny', 'middle');
+    M.csrc.push(nd(M, [40, 58]));
+    bus(M, 'hv', 58, [40, 442, 735, 1296, 1560]);
+    // 차량 (10량)
+    const CAR = [['TC1', 0], ['M', 1], ['M′', 2], ['T', 3], ['M′', 4], ['T1', 5], ['T', 6], ['M', 7], ['M′', 8], ['TC2', 9]];
+    CAR.forEach(([t, i]) => {
+      const x = 96 + i * 141, un = i < 3 ? 1 : i < 6 ? 2 : 3;
+      M.deco += `<rect data-unit="${un}" x="${x}" y="160" width="141" height="56" style="fill:#14181c;stroke:#5b636b;stroke-width:1.4"/>` + tx(x + 8, 178, t, 'tiny') + tx(x + 30, 206, String(i), 'lbl b', 'middle');
+    });
+    U411.forEach(u => {
+      Cp(M, 'pan', 'Pan' + u.k, [u.pan, 58], [u.pan, 138], { ln: 'hv', lab: 'Pan', click: 1, dk: 'Pan', lp: [-34, -6, 'end'] });
+      W(M, [u.pan, 138], [u.pan, 160], 'hv', [], { vt: 'dc1500', nm: 'Pan → MCB' });
+      Cp(M, 'mc', u.mcb, [u.pan, 160], [u.pan, 200], { ln: 'hv', rel: u.mcb, click: u.mcb, lab: 'MCB', dk: 'MCB411', lp: [26, 5, 'start'] });
+    });
+    // 103선
+    M.src.push(nd(M, [40, 240])); M.deco += `<circle cx="40" cy="240" r="5" style="fill:#0b0d0f;stroke:#c9d1d9;stroke-width:1.6"/><circle cx="1560" cy="240" r="5" style="fill:#0b0d0f;stroke:#c9d1d9;stroke-width:1.6"/>` + tx(820, 232, '103선', 'tiny', 'middle');
+    bus(M, '102', 240, [40, 223, 925, 1388, 1560]);
+    // AC 3상 440V (U401 · V401 · W401) — ESK 주 접점(3 · 6호차)으로 Unit 사이를 잇고 끊음
+    const ACY = [372, 394, 416], PH = ['U401', 'V401', 'W401'];
+    ACY.forEach((y, i) => {
+      bus(M, 'ac', y, [60, U411[0].ac[i], 529]);
+      Cp(M, 'mc', 'ESK1_' + i, [529, y], [551, y], Object.assign({ ln: 'ac', rel: 'ESK1', dk: 'ESKm' }, i === 0 ? { lab: 'ESK', lp: [0, -24, 'middle'] } : {}));
+      bus(M, 'ac', y, [551, U411[1].ac[i], 984]);
+      Cp(M, 'mc', 'ESK2_' + i, [984, y], [1006, y], Object.assign({ ln: 'ac', rel: 'ESK2', dk: 'ESKm' }, i === 0 ? { lab: 'ESK', lp: [0, -24, 'middle'] } : {}));
+      bus(M, 'ac', y, [1006, U411[2].ac[i], 1540]);
+      M.deco += `<circle cx="54" cy="${y}" r="5" style="fill:#0b0d0f;stroke:#c9d1d9;stroke-width:1.6"/><circle cx="1546" cy="${y}" r="5" style="fill:#0b0d0f;stroke:#c9d1d9;stroke-width:1.6"/>`;
+      [330, 700, 1180].forEach(x => { M.deco += tx(x, y - 5, PH[i], 'tiny dim', 'middle'); });
+    });
+    M.deco += dashV(540, 384, 640) + dashV(995, 384, 640);
+    // 각 Unit: SIV → AC 3상 → 부하 (화살표)
+    U411.forEach(u => {
+      const [sx, sy] = u.siv, r = 28;
+      u.ac.forEach((x, i) => {
+        const yt = ACY[i], ys = sy - 14 + i * 14;
+        W(M, [x, yt], [x, ys], 'ac'); W(M, [x, ys], [x, 640], 'ac');
+        Cp(M, 'ld', 'LD' + u.k + i, [x, 640], [x, 646], { ln: 'ac', dk: 'ACload' }); GN(M, [x, 646]);
+        M.deco += `<path d="M${x - 6} 646 L${x} 660 L${x + 6} 646 Z" style="fill:${COL.ac}"/>`;
+        const ex = x < sx ? sx - Math.sqrt(r * r - (ys - sy) ** 2) - 1 : sx + Math.sqrt(r * r - (ys - sy) ** 2) + 1;
+        W(M, [x, ys], [Math.round(ex), ys], 'ac');
+      });
+      M.deco += tx(u.acc[0], 680, u.acc[1], 'tiny', 'middle');
+      const acn = u.ac.map((x, i) => nd(M, [x, sy - 14 + i * 14]));
+      const left = u.ac[0] < sx;
+      if (u.k === 2) Cp(M, 'siv', 'SIV2', [sx, sy - r], [sx, sy + r - 2], { ln: 'hv', circ: r, acn, click: 1, dk: 'SIV411', at: sy });
+      else Cp(M, 'siv', 'SIV' + u.k, left ? [sx + r, sy] : [sx - r, sy], left ? [sx - r + 2, sy] : [sx + r - 2, sy], { ln: 'hv', circ: r, acn, click: 1, dk: 'SIV411', at: sx });
+    });
+    // DC 1,500V (MCB → SIV) · EqRe
+    W(M, [442, 200], [442, 438], 'hv', [], { vt: 'dc1500', nm: 'DC 1,500V (2호차 → TC1 SIV)' }); W(M, [442, 438], [251, 580], 'hv', [[442, 580]], { vt: 'dc1500', nm: 'DC 1,500V (2호차 → TC1 SIV)' });
+    W(M, [735, 200], [735, 438], 'hv', [], { vt: 'dc1500', nm: 'DC 1,500V (4호차 → T1 SIV)' }); W(M, [735, 438], [735, 552], 'hv', [], { vt: 'dc1500', nm: 'DC 1,500V (4호차 → T1 SIV)' });
+    W(M, [1296, 200], [1296, 438], 'hv', [], { vt: 'dc1500', nm: 'DC 1,500V (8호차 → TC2 SIV)' }); W(M, [1296, 438], [1372, 580], 'hv', [[1296, 580]], { vt: 'dc1500', nm: 'DC 1,500V (8호차 → TC2 SIV)' });
+    M.deco += tx(330, 572, 'DC1500V', 'tiny', 'middle') + tx(1330, 600, 'DC1500V', 'tiny', 'middle');
+    [[442, 570, 610, 735], [735, 1030, 1070, 1296]].forEach(([a, b1, b2, c]) => {
+      W(M, [a, 438], [b1, 438], 'hv', [], { vt: 'dc1500', nm: 'EqRe 쪽 (DC 1,500V)' }); W(M, [b2, 438], [c, 438], 'hv', [], { vt: 'dc1500', nm: 'EqRe 쪽 (DC 1,500V)' });
+      M.top += `<g class="ckeq" data-ckeq="1"><rect x="${b1}" y="429" width="${b2 - b1}" height="18" style="fill:#8a939b;stroke:#c9d1d9;stroke-width:1.2"/></g>` + tx((b1 + b2) / 2, 466, 'EqRe', 'tiny', 'middle');
+    });
+    // 연장급전 제어: 103선 → ESKN → IVCN(b) → ESS → 168선 → ESKS ⑩ → ESK 코일
+    U411.forEach(u => {
+      const x = u.ex, k = u.k;
+      Cp(M, 'nfb', 'ESKN' + k, [x, 240], [x, 290], { ln: '102', lab: 'ESKN', click: 1, dk: 'ESKN', lp: [22, 5, 'start'] });
+      Cp(M, 'c', 'IVCNb' + k, [x, 290], [x, 340], { ln: '102', rel: 'IVCN' + k, nc: 'b', click: 'IVCN' + k, lab: 'IVCN', dk: 'IVCNb', lp: [22, 5, 'start'] });
+      W(M, [x, 340], [x, 452], '102', [], { vt: 'd100', nm: 'IVCN(b) → ESS (169c)' });
+      const box = [x - 44, 444, 88, 54], o = { grp: 'ESS' + k, opts: ['①', 'N', '②'], def: k === 1 ? '②' : '①', glab: `${u.car} ESS`, ln: '104', dk: 'ESS' };
+      Cp(M, 'ads', 'ESS' + k + 'a', [x, 452], [x - 30, 488], Object.assign({ pos: '①', tp: [-22, 4], click: 1, box, lab: 'ESS', lp: [40, -6, 'start'] }, o));
+      Cp(M, 'ads', 'ESS' + k + 'n', [x, 452], [x, 492], Object.assign({ pos: 'N', tp: [-4, 20] }, o));
+      Cp(M, 'ads', 'ESS' + k + 'b', [x, 452], [x + 30, 488], Object.assign({ pos: '②', tp: [8, 4] }, o));
+    });
+    // 168선 (ESS → T차 ESKS)
+    const B = (a, b) => W(M, a, b, '104', [], { vt: 'd100', nm: '168선 (ESS → ESKS · ESK 코일)' });
+    B([193, 488], [193, 520]); B([253, 488], [253, 520]); B([895, 488], [895, 520]);
+    bus(M, '104', 520, [193, 253, 515, 895]);
+    B([955, 488], [955, 520]); B([1358, 488], [1358, 520]); B([1418, 488], [1418, 520]);
+    bus(M, '104', 520, [955, 1019, 1358, 1418]);
+    [[1, 515], [2, 1019]].forEach(([k, x]) => {
+      B([x, 520], [x, 546]);
+      const box = [x - 18, 538, 62, 54], o = { grp: 'ESKS' + k, opts: ['⑩', '⑧'], def: '⑩', glab: `${k === 1 ? 3 : 6}호차 ESKS`, ln: '104', dk: 'ESKS' };
+      Cp(M, 'ads', 'ESKS' + k + 't', [x, 546], [x, 584], Object.assign({ pos: '⑩', tp: [-26, 0], click: 1, box, lab: 'ESKS', lp: [30, 0, 'start'] }, o));
+      Cp(M, 'ads', 'ESKS' + k + 'n', [x, 546], [x + 26, 570], Object.assign({ pos: '⑧', tp: [8, -4] }, o));
+      Cp(M, 'coil', 'ESKc' + k, [x, 584], [x, 640], { ln: '104', rel: 'ESK' + k, lab: 'ESK', dk: 'ESKc', lp: [22, 5, 'start'] }); GND(M, [x, 640]);
+    });
+    M.E.forEach(e => { if (e.k === 'w' && !e.vt) e.vt = e.ln === 'hv' ? (M.N[e.a][1] === 58 ? 'cat' : 'dc1500') : e.ln === 'ac' ? 'ac440' : 'd100'; });
+    M.deco += tx(307, 712, '3량 (전부 Unit · 0~2호차)', 'tiny', 'middle') + tx(730, 712, '3량 (중간 Unit · 3~5호차)', 'tiny', 'middle') + tx(1225, 712, '4량 (후부 Unit · 6~9호차)', 'tiny', 'middle');
+  },
+  paint(s) {
+    const r = s.root; if (!r) return;
+    r.querySelectorAll('[data-unit]').forEach(el => { const u = U411[+el.dataset.unit - 1], on = unitAC411(s, u); el.style.fill = on ? 'rgba(140,123,255,.16)' : 'rgba(255,90,90,.10)'; el.style.stroke = on ? '#8c7bff' : '#a04848'; });
+  },
+  meter(s) {
+    const st = u => s.fault.has('SIV' + u.k) ? `<tspan style="fill:${RED}">고장</tspan>` : s.siv['SIV' + u.k] ? `<tspan style="fill:${GRN}">가동</tspan>` : '정지';
+    const ac = u => unitAC411(s, u) ? `<tspan style="fill:#b6a8ff">AC 440V</tspan>` : `<tspan style="fill:${RED}">없음</tspan>`;
+    return `SIV  TC1 ${st(U411[0])} · T1 ${st(U411[1])} · TC2 ${st(U411[2])}   |   ESK 3호차 ${s.R.ESK1.on ? `<tspan style="fill:${GRN}">투입</tspan>` : '개방'} · 6호차 ${s.R.ESK2.on ? `<tspan style="fill:${GRN}">투입</tspan>` : '개방'}   |   전원  전부 ${ac(U411[0])} · 중간 ${ac(U411[1])} · 후부 ${ac(U411[2])}`;
+  },
+  stTxt(s, e) {
+    if (e.k === 'siv') { const k = +e.id.slice(3), u = U411[k - 1]; return s.fault.has(e.id) ? '<b class="r">중고장 — 정지 (SIVFR 여자)</b>' : s.siv[e.id] ? '<b class="g">가동</b> → AC 3상 440V' : (!s.st['Pan' + k] || !s.R[u.mcb].on ? 'DC 1,500V 없음 → 정지' : !s.R['IVCN' + k].on ? 'IVCN 차단 → 정지 (연장급전 받는 쪽)' : '기동 중…'); }
+    if (e.k === 'ld') return s.cur.has(e) ? '<b class="g">AC 440V 공급 중</b> (CM · 냉난방 · 객실 AC등 등)' : '<b class="r">전원 없음</b>';
+    return '';
+  },
+};
+
+/* =========================================================
+   그림 4-4 SIV 주 회로도 (고압보조 장치)
+   ========================================================= */
+// 기동 순서 (4.2.3.1): 115 · 114 · 701 확인 → HK 동작 → IVHB 투입 → FC 초기충전 → BT 점호 → 쵸퍼 → 인버터 (30° 위상차) → SIVK 투입
+const SQ44 = [['hk', 1.0, 'HK 동작 (방전회로 차단)'], ['ivhb', 2.0, 'IVHB 투입 → RC를 거쳐 FC1 · FC2 초기충전 (2분압)'], ['bt', 4.0, 'BT(보조 Thyristor) 점호 → DC 1,500V 공급'], ['ch', 5.5, '쵸퍼 CH1 · CH2 (GTO) 교호 동작'], ['inv', 7.0, '인버터 2대 30° 위상차 운전 → TR1 · TR2 합성'], ['sivk', 9.0, 'AC 440V 60Hz 확보 → SIVK 투입 → 부하 공급']];
+const LEG44 = [860, 990, 1120], TAPA = [300, 330, 360], TAPB = [500, 530, 560], ACY44 = [516, 530, 544];
+const v44 = (s, k) => (s.Vn || {})[k] || 0;
+const igOn = (th, i, sh) => (((th - sh - i * 120) % 360) + 360) % 360 < 180;   // 위 IGBT 180° ON (6상 구형파)
+function sq44(th) { const S = a => (((th - a) % 360 + 360) % 360) < 180 ? 1 : -1; return (2 * S(0) - S(120) - S(240)) / 3; }
+FIGS['s44'] = {
+  title: '[그림 4-4] SIV 주 회로도', def: 'ok', batV: 100, hv: 1, sect: 'DC', view: [1900, 960], spd: 1.4,
+  relays: {
+    HK: { nm: 'HK (방전 접촉기)', t1: '동작 → 방전회로 열림', t0: '복귀 → 닫힘 (FC 방전)' }, IVHB: { nm: 'IVHB', t1: '투입', t0: '차단' }, SIVFR: { nm: 'SIVFR', t1: '여자 (중고장)', t0: '무여자' },
+    SIVK: { nm: 'SIVK', ext: 1, t1: '투입', t0: '개방' }, SSK: { nm: 'SSK', ext: 1, hide: 1, t1: '투입', t0: '개방' },
+    L1RR: { nm: 'L1RR', ext: 1, hide: 1, def: 1, t1: '여자 (직류 구간 L1 투입)', t0: '무여자' }, SIVSR: { nm: 'SIVSR', ext: 1, hide: 1, t1: '여자 (교류 구간 SIV 기동)', t0: '무여자' },
+  },
+  sc: {
+    ok: { n: 'SIV 정상 운전 — AC 440V 60Hz · DC 100V (103선 충전)', run: 1 },
+    start: { n: '기동 — Pan 상승 · MCB 투입 → 701선 DC 1,500V → 순서대로 기동', cat: 0, rel: { L1RR: 0 }, go: [[1.0, 'cat:x:1'], [2.0, 'rel:L1RR:1']] },
+    stop: { n: '정지 제어 — IVCN 차단 (제어전원 차단)', run: 1, go: [[2.0, 'nfb:IVCN:0']] },
+    warn: { n: '경고장 → 정지 → 3초 후 자동 재기동 (60초 감시)', run: 1, go: [[2.0, 'warn:x:1']] },
+    warn2: { n: '경고장 → 재기동 후 60초 안에 재고장 → 중고장 (SIVFR)', run: 1, go: [[2.0, 'warn:x:1'], [17, 'warn:x:1']] },
+    heavy: { n: '중고장 (AC 출력회로 단락 ASOC 등) → SIVFR → RESET SW로 복귀', run: 1, go: [[2.0, 'heavy:x:1']] },
+    ivf: { n: 'IVF 용손 (중고장 · 리셋 불가) → 연장급전 대상', run: 1, go: [[2.0, 'ivf:x:1']] },
+    ext: { n: '외부전원 공급 (SSS) — SIV 구동 없이 AC 440V 공급', cat: 0, ext: 1, rel: { SSK: 1 } },
+  },
+  init(s) {
+    s.q = {}; s.qT = 0; s.fr = false; s.frHard = false; s.wt = 0; s.watch = 0; s.ext = !!s.sc.ext; s.ph = 0; s.rs = false;
+    if (s.sc.run) { SQ44.forEach(([k]) => { s.q[k] = true; }); s.qT = 10; s.R.SIVK.on = true; }
+    s.rf = !!s.sc.run || s.ext;
+  },
+  settle(s) { const rf = v44(s, '1462,400') > 30; if (rf !== s.rf) { s.rf = rf; return true; } return false; },
+  tick(s, dt) {
+    let ch = false;
+    const c115 = v44(s, '1420,760') > 50, c114 = v44(s, '1420,800') > 50, c701 = v44(s, '170,230') > 50;
+    if (s.wt > 0) { s.wt -= dt; if (s.wt <= 0) { s.wt = 0; s.watch = 60; logEv(s, '3초 지남 → 자동 Reset 신호로 재기동 (60초 감시 시작)'); } }
+    if (s.watch > 0) s.watch = Math.max(0, s.watch - dt);
+    const ok = c115 && c114 && c701 && !s.fr && !(s.wt > 0);
+    if (!ok) {
+      if (SQ44.some(([k]) => s.q[k])) {
+        SQ44.forEach(([k]) => { s.q[k] = false; }); s.qT = 0; s.R.SIVK.on = false;
+        logEv(s, `SIV 정지 (${!c701 ? '701선 DC 1,500V 없음' : !c115 ? '115선 없음 — IVCN 차단' : !c114 ? '114b선 기동명령 없음' : s.fr ? '중고장' : '경고장'}) → IVHB 차단 · HK 닫힘 (FC 방전)`); ch = true;
+      }
+    } else {
+      s.qT += dt;
+      SQ44.forEach(([k, t, m]) => { if (!s.q[k] && s.qT >= t) { s.q[k] = true; logEv(s, m); ch = true; if (k === 'sivk') s.R.SIVK.on = true; } });
+    }
+    // RESET SW (6선)
+    const rs = v44(s, '1420,840') > 50;
+    if (rs && !s.rs) { if (s.fr && !s.frHard) { s.fr = false; s.watch = 0; logEv(s, 'RESET SW 취급 → 중고장 복귀 · SIVFR 무여자 → 재기동'); ch = true; } else if (s.frHard) logEv(s, 'IVF 용손은 Reset으로 복귀 안 됨 → 연장급전 취급'); }
+    s.rs = rs;
+    const rf = v44(s, '1462,400') > 30; if (rf !== s.rf) { s.rf = rf; ch = true; }
+    if (ch) update(s);
+    if (ch || Math.floor(s.T * 4) !== Math.floor((s.T - dt) * 4)) this.paint(s);
+  },
+  // IGBT 스위칭은 실제 60Hz라 너무 빨라서 따로 느리게 (아래 'IGBT 속도' 버튼)
+  rt(s, dtR, S) {
+    const v = S.ckigbt || '0.1', f = v === 'real' ? 60 : +v || 0;
+    if (s.q.inv && f) s.ph = (s.ph + 360 * f * dtR) % 360;
+    this.igbt(s);
+  },
+  cmd(s, a, id, v) {
+    if (a === 'warn') {
+      if (s.watch > 0) { s.fr = true; logEv(s, '감시 60초 안에 재고장 → 중고장 · SIVFR 여자 (Fault등 · 차측등) · 자동 Reset Locking'); }
+      else { s.wt = 3; logEv(s, '경고장 (쵸퍼 과전압 CHOVD 등) → IVHB 차단 · SIV 정지 (모니터 표시 없음)'); }
+      this.tick(s, 0.0001); return true;
+    }
+    if (a === 'heavy') { s.fr = true; logEv(s, '중고장 (AC 출력회로 단락 ASOC) → SIVFR 여자 → Fault등 · 차측등 · "SIV 고장"'); this.tick(s, 0.0001); return true; }
+    if (a === 'ivf') { s.fault.add('IVF'); s.fr = true; s.frHard = true; logEv(s, 'IVF 용손 → 701선 DC 1,500V 끊김 · 중고장 (SIVFR 여자)'); update(s); this.tick(s, 0.0001); return true; }
+    return false;
+  },
+  build(M) {
+    M.defc = COL['102'];
+    const box = (x, y, w, h, t, st = 'fill:#121518;stroke:#8a939b') => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="4" style="${st};stroke-width:1.6"/>` + t.split('|').map((l, i, a) => tx(x + w / 2, y + h / 2 + 6 + (i - (a.length - 1) / 2) * 20, l, 'tiny', 'middle')).join('');
+    // 구역 표시
+    [['입력부', 150, 330], ['쵸퍼부', 500, 260], ['인버터부', 800, 380], ['출력부', 1200, 200], ['충전장치', 1410, 190]].forEach(([t, x, w]) => { M.deco += `<rect x="${x}" y="40" width="${w}" height="40" style="fill:none;stroke:#6b6a3a;stroke-width:1.2;stroke-dasharray:3 4"/>` + tx(x + w / 2, 67, t, 'tiny', 'middle'); });
+    // ── 입력부: 701 → IVF → IVS → 703 → IVHB → FL → BT(RC) ──
+    M.csrc.push(nd(M, [110, 96])); M.deco += tx(122, 104, '701', 'tiny');
+    Cp(M, 'fuse', 'IVF', [110, 96], [110, 136], { ln: 'hv', lab: 'IVF', dk: 'IVF', lp: [20, 5, 'start'] });
+    W(M, [110, 136], [110, 150], 'hv'); W(M, [110, 150], [170, 150], 'hv');
+    Cp(M, 'sw', 'IVS', [170, 150], [170, 230], { ln: 'hv', lab: 'IVS', click: 1, dk: 'IVS', lp: [20, 5, 'start'] });
+    M.deco += tx(150, 250, '703', 'tiny', 'end');
+    W(M, [170, 230], [214, 230], 'hv');
+    Cp(M, 'mc', 'IVHBm', [214, 230], [236, 230], { ln: 'hv', rel: 'IVHB', lab: 'IVHB', dk: 'IVHB', lp: [0, 34, 'middle'] });
+    W(M, [236, 230], [255, 230], 'hv');
+    Cp(M, 'ind', 'FL', [255, 230], [315, 230], { ln: 'hv', lab: 'FL', dk: 'FL', lp: [0, -28, 'middle'] });
+    W(M, [315, 230], [340, 230], 'hv');
+    Cp(M, 'thy', 'BT', [340, 230], [390, 230], { ln: 'hv', lab: 'BT', dk: 'BT', lp: [0, 30, 'middle'], fn: s => !!s.q.bt });
+    W(M, [340, 230], [340, 190], 'hv'); Cp(M, 'res', 'RC', [340, 190], [390, 190], { ln: 'hv', lab: 'RC', dk: 'RC', lp: [0, -16, 'middle'] }); W(M, [390, 190], [390, 230], 'hv');
+    W(M, [390, 230], [440, 230], 'hv');
+    // HV (전차선 전압계) · HGS
+    W(M, [110, 150], [110, 300], 'hv');
+    Cp(M, 'res', 'HVR', [110, 300], [110, 350], { ln: 'hv', dk: 'HVR' });
+    W(M, [110, 350], [110, 400], 'hv');
+    Cp(M, 'vm', 'HV', [110, 400], [110, 460], { ln: 'hv', lab: 'HV', dk: 'HV', lp: [-28, 5, 'end'] });
+    W(M, [110, 460], [110, 640], 'hv');
+    Cp(M, 'sw', 'HGS', [110, 640], [110, 700], { ln: 'g', lab: 'HGS', dk: 'HGS', lp: [20, 5, 'start'] }); GND(M, [110, 700]);
+    // ── 쵸퍼부: FC1 · FC2 · HK · CH1 · CH2 · 환류 다이오드 · SL · FC3 · FC4 · CMD ──
+    W(M, [440, 230], [470, 230], 'hv');
+    W(M, [470, 230], [470, 270], 'hv'); W(M, [470, 270], [470, 300], 'hv');
+    Cp(M, 'cap', 'FC1', [470, 300], [470, 360], { ln: 'hv', lab: 'FC1', dk: 'FC', lp: [-18, 5, 'end'] });
+    W(M, [470, 360], [470, 435], 'o', [], { nm: '712 (FC 중간점)' });
+    W(M, [470, 435], [470, 500], 'o', [], { nm: '712 (FC 중간점)' });
+    Cp(M, 'cap', 'FC2', [470, 500], [470, 560], { ln: 'hv', lab: 'FC2', dk: 'FC', lp: [-18, 5, 'end'] });
+    W(M, [470, 560], [470, 640], 'g');
+    W(M, [470, 270], [400, 400], 'hv', [[400, 270]]);
+    Cp(M, 'mc', 'HKm', [400, 400], [400, 440], { ln: 'hv', rel: 'HK', nc: 'b', lab: 'HK', dk: 'HK', lp: [-22, 5, 'end'] });
+    W(M, [400, 440], [400, 640], 'g');
+    W(M, [470, 230], [520, 230], 'hv');
+    Cp(M, 'thy', 'CH1', [520, 230], [580, 230], { ln: 'hv', lab: 'CH1', dk: 'CH', lp: [0, 30, 'middle'], fn: s => !!s.q.ch });
+    M.deco += `<path d="M520 230 V196 H580 V230" style="fill:none;stroke:#5b636b;stroke-width:1.6"/><path d="M556 188 L544 196 L556 204 Z M543 188 V204" style="fill:#5b636b;stroke:#5b636b;stroke-width:1.4"/>`;
+    W(M, [580, 230], [620, 230], 'o'); W(M, [620, 230], [640, 230], 'o');
+    Cp(M, 'ind', 'SL', [640, 230], [700, 230], { ln: 'o', lab: 'SL', dk: 'SL', lp: [0, -28, 'middle'] });
+    W(M, [700, 230], [740, 230], 'o', [], { nm: '711' }); M.deco += tx(712, 218, '711', 'tiny');
+    // 환류 다이오드 (712 → 711 쪽, 713 → 712)
+    W(M, [620, 435], [620, 380], 'o'); Cp(M, 'd', 'Dp', [620, 380], [620, 290], { ln: 'o', dk: 'Dfw' }); W(M, [620, 290], [620, 230], 'o');
+    W(M, [620, 640], [620, 580], 'g'); Cp(M, 'd', 'Dn', [620, 580], [620, 490], { ln: 'o', dk: 'Dfw' }); W(M, [620, 490], [620, 435], 'o');
+    W(M, [470, 435], [620, 435], 'o', [], { nm: '712 (FC 중간점)' });
+    W(M, [620, 435], [650, 435], 'o', [], { nm: '712' }); Cp(M, 'res', 'CMD', [650, 435], [700, 435], { ln: 'o', lab: 'CMD', dk: 'CMD', lp: [0, -16, 'middle'] }); W(M, [700, 435], [740, 435], 'o', [], { nm: '712' });
+    M.deco += tx(712, 456, '712', 'tiny');
+    W(M, [740, 230], [740, 300], 'o'); Cp(M, 'cap', 'FC3', [740, 300], [740, 360], { ln: 'o', lab: 'FC3', dk: 'FC', lp: [-18, 5, 'end'] }); W(M, [740, 360], [740, 435], 'o');
+    W(M, [740, 435], [740, 500], 'o'); Cp(M, 'cap', 'FC4', [740, 500], [740, 560], { ln: 'o', lab: 'FC4', dk: 'FC', lp: [-18, 5, 'end'] }); W(M, [740, 560], [740, 640], 'g');
+    // 아래 모선 (713) · CH2
+    W(M, [110, 640], [400, 640], 'g', [], { nm: '귀선 (713 쪽)' }); W(M, [400, 640], [470, 640], 'g', [], { nm: '귀선 (713 쪽)' }); W(M, [470, 640], [510, 640], 'g', [], { nm: '귀선 (713 쪽)' });
+    Cp(M, 'thy', 'CH2', [570, 640], [510, 640], { ln: 'g', lab: 'CH2', dk: 'CH', lp: [0, -22, 'middle'], fn: s => !!s.q.ch });
+    W(M, [570, 640], [620, 640], 'g', [], { nm: '713' }); W(M, [620, 640], [740, 640], 'g', [], { nm: '713' }); M.deco += tx(700, 660, '713', 'tiny');
+    // ── 인버터부: 12상 (6상 인버터 2대, 30° 위상차) ──
+    const P = [740, ...LEG44];
+    for (let i = 0; i < 3; i++) { W(M, [P[i], 230], [P[i + 1], 230], 'o', [], { nm: '711' }); W(M, [P[i], 435], [P[i + 1], 435], 'o', [], { nm: '712' }); W(M, [P[i], 640], [P[i + 1], 640], 'g', [], { nm: '713' }); }
+    LEG44.forEach((x, i) => {
+      Cp(M, 'ld', 'LA' + i, [x, 230], [x, 435], { ln: 'o', dk: 'IGBT', hw: 2, fn: s => !!s.q.inv });
+      Cp(M, 'ld', 'LB' + i, [x, 435], [x, 640], { ln: 'o', dk: 'IGBT', hw: 2, fn: s => !!s.q.inv });
+      W(M, [x, TAPA[i]], [1241, TAPA[i]], 'r', [], { nm: `인버터 1 ${'UVW'[i]}상 → TR1`, vt: 'ac220', fix: { [`${x},${TAPA[i]}`]: 100 }, on: s => !!s.q.inv });
+      W(M, [x, TAPB[i]], [1241, TAPB[i]], 'r', [], { nm: `인버터 2 ${'UVW'[i]}상 → TR2`, vt: 'ac220', fix: { [`${x},${TAPB[i]}`]: 100 }, on: s => !!s.q.inv });
+    });
+    // IGBT 기호 (위 U · V · W, 아래 X · Y · Z) — 켜진 IGBT는 초록
+    const ig = (id, x, y, lb) => `<g data-ig="${id}"><line x1="${x - 12}" y1="${y - 14}" x2="${x - 12}" y2="${y + 14}" style="stroke-width:3"/><path d="M${x - 8} ${y - 8} L${x} ${y - 16} M${x - 8} ${y + 8} L${x} ${y + 16}" style="fill:none;stroke-width:2.2"/><line x1="${x - 8}" y1="${y - 16}" x2="${x - 8}" y2="${y + 16}" style="stroke-width:2.4"/><path d="M${x - 30} ${y + 2} H${x - 16}" style="stroke-width:2"/><path data-gt="1" d="M${x - 22} ${y - 3} L${x - 16} ${y + 2} L${x - 22} ${y + 7} Z"/><circle data-glow="1" cx="${x - 4}" cy="${y}" r="20" style="fill:none;stroke-width:5;opacity:0"/></g>` + tx(x - 36, y - 12, lb, 'tiny', 'end');
+    LEG44.forEach((x, i) => {
+      const u = 'UVW'[i], l = 'XYZ'[i];
+      M.top += ig('A' + i + 'u', x, 262, u) + ig('A' + i + 'l', x, 400, l) + ig('B' + i + 'u', x, 470, u) + ig('B' + i + 'l', x, 606, l);
+      [262, 400, 470, 606].forEach(y => { M.deco += `<path data-gl="${y < 435 ? 'A' : 'B'}${i}${y === 262 || y === 470 ? 'u' : 'l'}" d="M${x - 30} ${y + 2} H${x - 56} V720" style="fill:none;stroke:#2f5d3c;stroke-width:1.2;stroke-dasharray:3 3"/>`; });
+    });
+    M.deco += tx(800, 120, '인버터 1 (6상) → TR1', 'tiny dim') + tx(800, 700, '인버터 2 (6상, 30° 늦게) → TR2', 'tiny dim');
+    // ── 출력부: TR1 · TR2 (300/220) 합성 → AC 440V 60Hz → ACC · SIVK ──
+    const trc = (x, y, id) => `<g data-tr="${id}"><circle cx="${x - 10}" cy="${y}" r="26" style="fill:none;stroke-width:2"/><circle cx="${x + 10}" cy="${y}" r="26" style="fill:none;stroke-width:2"/></g>`;
+    M.deco += trc(1268, 330, 1) + trc(1268, 530, 2) + tx(1238, 290, 'TR1 300/220', 'tiny', 'end') + tx(1238, 590, 'TR2 300/220', 'tiny', 'end');
+    M.deco += `<g data-trs="1">${[1260, 1270, 1280].map(x => `<line x1="${x}" y1="356" x2="${x}" y2="504" style="stroke-width:2"/>`).join('')}</g>` + tx(1280, 580, 'N', 'tiny');
+    ACY44.forEach((y, i) => {
+      W(M, [1296, y], [1340, y], 'ac', [], { fix: { [`1296,${y}`]: 440 }, on: s => !!s.q.inv });
+      W(M, [1340, y], [1380, y], 'ac');
+      Cp(M, 'mc', 'SIVK' + i, [1380, y - 0], [1402, y], Object.assign({ ln: 'ac', rel: 'SIVK', dk: 'SIVK' }, i === 0 ? { lab: 'SIVK', lp: [0, -26, 'middle'] } : {}));
+      const tp = [1426, 1462, 1498][i];
+      W(M, [1402, y], [tp, y], 'ac'); W(M, [tp, y], [1560, y], 'ac');
+      Cp(M, 'ld', 'AL' + i, [1560, y], [1566, y], { ln: 'ac', dk: 'ACload' }); GN(M, [1566, y]);
+      M.deco += `<path d="M1566 ${y - 5} L1580 ${y} L1566 ${y + 5} Z" style="fill:${COL.ac}"/>`;
+      // BCT → RF (충전장치)
+      W(M, [tp, y], [tp, 470], 'ac'); W(M, [tp, 470], [tp, 400], 'ac', [], { nm: 'BCT (AC 440V → AC 76V)', vt: 'ac76' });
+      // SSK · SSCN · SSS (외부전원)
+      W(M, [tp, y], [tp, 590], 'ac');
+      Cp(M, 'mc', 'SSK' + i, [tp, 590], [tp, 616], Object.assign({ ln: 'ac', rel: 'SSK', click: 'SSK', dk: 'SSK' }, i === 2 ? { lab: 'SSK', lp: [20, 5, 'start'] } : {}));
+      W(M, [tp, 616], [tp, 630], 'ac');
+      Cp(M, 'nfb', 'SSCN' + i, [tp, 630], [tp, 676], Object.assign({ ln: 'ac', click: 1, dk: 'SSCN' }, i === 2 ? { lab: 'SSCN', lp: [20, 5, 'start'] } : {}));
+      W(M, [tp, 676], [tp, 694], 'ac', [], { vt: 'ext', nm: 'SSS (외부전원 공급)', fix: { [`${tp},694`]: 440 }, on: s => !!s.ext });
+    });
+    M.deco += tx(1584, 534, 'AC440V60Hz', 'tiny');
+    M.deco += `<g>${[1340].map(x => ACY44.map(y => `<circle cx="${x}" cy="${y}" r="3" style="fill:#c9d1d9"/>`).join('')).join('')}<path d="M1340 516 V600 M1330 600 H1350 M1330 606 H1350 M1340 606 V620" style="fill:none;stroke:#8a939b;stroke-width:1.6"/></g>` + tx(1352, 630, 'ACC', 'tiny');
+    M.deco += ` <rect x="1410" y="694" width="104" height="22" rx="3" style="fill:#121518;stroke:#8a939b;stroke-width:1.4"/>` + tx(1520, 712, 'SSS (외부전원공급)', 'tiny');
+    M.deco += ` <ellipse data-bct="1" cx="1462" cy="440" rx="52" ry="12" style="fill:none;stroke-width:2"/>` + tx(1520, 444, 'BCT', 'tiny');
+    M.deco += box(1408, 350, 108, 50, '▶| RF', 'fill:#121518;stroke:#8a939b');
+    W(M, [1462, 350], [1462, 330], 'r', [], { vt: 'd100', nm: 'RF 출력 (DC 100V)', fix: { '1462,350': 100 }, on: s => !!s.rf });
+    Cp(M, 'nfb', 'BCN', [1462, 330], [1462, 260], { ln: 'r', lab: 'BCN', click: 1, dk: 'BCN', lp: [20, 5, 'start'] });
+    W(M, [1462, 260], [1462, 210], 'r', [], { vt: 'd100', nm: 'BCN → 103선' });
+    // ── 103선 · IVCN(115선) · AMCN · L1RR(a) ∥ SIVSR(a) (114b선) · RESET SW (6선) ──
+    M.src.push(nd(M, [1400, 210]));
+    bus(M, '102', 210, [1400, 1462, 1600, 1720, 1760]);
+    M.deco += tx(1400, 198, '103선', 'tiny') + tx(1500, 198, 'TC(T1)', 'tiny') + tx(1740, 198, 'M′', 'tiny') + dashV(1660, 180, 260) + dashV(1660, 770, 830);
+    Cp(M, 'nfb', 'IVCN', [1600, 210], [1600, 270], { ln: '102', lab: 'IVCN', click: 1, dk: 'IVCN44', lp: [20, 5, 'start'] });
+    W(M, [1600, 270], [1420, 760], '102', [[1600, 760]], { vt: 'd100', nm: '115선 (IVCN → SIV 제어장치)' });
+    Cp(M, 'ld', 'CI115', [1420, 760], [1410, 760], { ln: '102', dk: 'CI' }); GN(M, [1410, 760]); M.deco += tx(1430, 752, '115', 'tiny');
+    Cp(M, 'nfb', 'AMCN', [1720, 210], [1720, 270], { ln: '102', lab: 'AMCN', click: 1, dk: 'AMCN', lp: [20, 5, 'start'] });
+    W(M, [1720, 270], [1720, 300], '102'); W(M, [1720, 300], [1690, 320], '102', [[1690, 300]]); W(M, [1720, 300], [1750, 320], '102', [[1750, 300]]);
+    Cp(M, 'c', 'SIVSRa', [1690, 320], [1690, 380], { ln: '102', rel: 'SIVSR', nc: 'a', click: 'SIVSR', lab: 'SIVSR', dk: 'SIVSR', lp: [-18, 5, 'end'] });
+    Cp(M, 'c', 'L1RRa', [1750, 320], [1750, 380], { ln: '102', rel: 'L1RR', nc: 'a', click: 'L1RR', lab: 'L1RR', dk: 'L1RR', lp: [18, 5, 'start'] });
+    W(M, [1690, 380], [1720, 400], '102', [[1690, 400]]); W(M, [1750, 380], [1720, 400], '102', [[1750, 400]]);
+    W(M, [1720, 400], [1420, 800], '102', [[1720, 800]], { vt: 'd100', nm: '114b선 (SIV 기동명령)' });
+    Cp(M, 'ld', 'CI114', [1420, 800], [1410, 800], { ln: '102', dk: 'CI' }); GN(M, [1410, 800]); M.deco += tx(1430, 792, '114', 'tiny');
+    W(M, [1760, 210], [1760, 840], '102', [], { vt: 'd100', nm: '2선' }); M.deco += tx(1768, 836, '2', 'tiny');
+    W(M, [1760, 840], [1620, 840], '102', [], { vt: 'd100', nm: '2선' });
+    Cp(M, 'pb', 'RS44', [1620, 840], [1560, 840], { ln: '102', lab: 'RESET SW', click: 1, dk: 'RS44', lp: [0, 34, 'middle'] });
+    W(M, [1560, 840], [1420, 840], '102', [], { vt: 'd100', nm: '6선 (RESET)' });
+    Cp(M, 'ld', 'CI6', [1420, 840], [1410, 840], { ln: '102', dk: 'CI' }); GN(M, [1410, 840]); M.deco += tx(1430, 832, '6', 'tiny');
+    // ── SIV 제어장치 ──
+    M.deco += `<rect x="380" y="730" width="1040" height="200" style="fill:rgba(255,90,90,.04);stroke:#c0392b;stroke-width:2.4"/>` + tx(1240, 752, 'SIV 제어장치', 'lbl b', 'middle');
+    M.deco += box(460, 770, 170, 40, 'CH출력전압검출', 'fill:#2a2118;stroke:#e8a55a') + box(460, 840, 170, 40, 'GATE회로', 'fill:#173a2c;stroke:#5fd38d');
+    M.deco += `<path d="M720 790 L800 830 L720 870 Z M900 790 L980 830 L900 870 Z" style="fill:#2f3520;stroke:#a8b26b;stroke-width:1.6"/>` + tx(760, 780, '전압Control', 'tiny', 'middle') + tx(940, 780, 'V/F Control', 'tiny', 'middle') + tx(760, 900, '정전압기준', 'tiny', 'middle') + tx(940, 900, '정전압기준', 'tiny', 'middle');
+    M.deco += box(1050, 800, 150, 46, '출력전압검출', 'fill:#2a2118;stroke:#e8a55a');
+    M.deco += `<path data-gch="1" d="M630 860 H500 V720 M500 720 V236 M630 860 H560 V646" style="fill:none;stroke:#5aa9ff;stroke-width:1.2;stroke-dasharray:4 3"/>`;
+    M.deco += `<text id="cksq44" x="1410" y="920" class="tiny" text-anchor="end"></text>`;
+    // 제어장치 → HK · IVHB · SIVFR 코일
+    [['HK', 'HKc', 150, 760, s => !!s.q.hk], ['IVHB', 'IVHBc', 230, 790, s => !!s.q.ivhb], ['SIVFR', 'SIVFRc', 310, 820, s => !!s.fr]].forEach(([rel, id, x, y, on]) => {
+      W(M, [380, y], [x, y], '102', [], { vt: 'd100', nm: `제어장치 → ${rel} 코일`, fix: { [`380,${y}`]: 100 }, on });
+      W(M, [x, y], [x, 840], '102');
+      Cp(M, 'coil', id, [x, 840], [x, 900], { ln: '102', rel, lab: rel, dk: rel === 'SIVFR' ? 'SIVFR' : rel + 'c', lp: [18, 5, 'start'] }); GND(M, [x, 900]);
+    });
+    // IGBT 파형 (느리게 보기)
+    M.deco += `<rect x="1620" y="14" width="270" height="170" rx="6" style="fill:#0d1013;stroke:#5b636b;stroke-width:1.4"/>` + tx(1630, 34, 'IGBT 출력 (U상)', 'tiny');
+    const pth = (fn, y0, a) => { let d = ''; for (let t = 0; t <= 360; t += 2) d += (t ? 'L' : 'M') + (1636 + t * 210 / 360).toFixed(1) + ' ' + (y0 - fn(t) * a).toFixed(1) + ' '; return d; };
+    M.deco += `<path d="${pth(t => igOn(t, 0, 0) ? 1 : -1, 70, 12)}" style="fill:none;stroke:#5fd38d;stroke-width:1.6"/>` + tx(1884, 74, '1', 'tiny', 'end');
+    M.deco += `<path d="${pth(t => igOn(t, 0, 30) ? 1 : -1, 108, 12)}" style="fill:none;stroke:#5aa9ff;stroke-width:1.6"/>` + tx(1884, 112, '2', 'tiny', 'end');
+    M.deco += `<path d="${pth(t => Math.sin(t * Math.PI / 180 - Math.PI / 12), 152, 18)}" style="fill:none;stroke:#3b4249;stroke-width:1"/><path d="${pth(t => (sq44(t) + sq44(t - 30)) / 2.6, 152, 18)}" style="fill:none;stroke:#b6a8ff;stroke-width:1.8"/>` + tx(1886, 176, '합성', 'tiny', 'end');
+    M.deco += `<line id="ckcur44" x1="1636" y1="46" x2="1636" y2="176" style="stroke:#ffcf5a;stroke-width:1.6"/><text id="ckph44" x="1884" y="34" class="tiny" text-anchor="end" style="fill:#ffcf5a"></text>`;
+    // 선 종류 → 전압 글자
+    M.E.forEach(e => { if (e.k === 'w' && !e.vt) e.vt = e.ln === 'hv' ? 'dc1500' : e.ln === 'o' ? 'chop' : e.ln === 'g' ? 'g' : e.ln === 'r' ? 'ac220' : e.ln === 'ac' ? 'ac440' : 'd100'; });
+  },
+  igbt(s) {
+    const r = s.root; if (!r) return;
+    const run = !!s.q.inv, th = s.ph;
+    r.querySelectorAll('[data-ig]').forEach(g => {
+      const id = g.dataset.ig, br = id[0], i = +id[1], up = id[2] === 'u', on = run && (igOn(th, i, br === 'B' ? 30 : 0) === up);
+      const c = on ? '#5fd38d' : '#6b747c';
+      g.querySelectorAll('line,path').forEach(p => { p.style.stroke = c; }); const gt = g.querySelector('[data-gt]'); gt.style.fill = on ? '#5fd38d' : '#3b4249'; gt.style.stroke = 'none';
+      g.querySelector('[data-glow]').style.stroke = c; g.querySelector('[data-glow]').style.opacity = on ? '.35' : '0';
+      const gl = r.querySelector(`[data-gl="${id}"]`); if (gl) gl.style.stroke = on ? '#5fd38d' : '#2f5d3c';
+    });
+    const cur = r.querySelector('#ckcur44'); if (cur) { const x = 1636 + th * 210 / 360; cur.setAttribute('x1', x.toFixed(1)); cur.setAttribute('x2', x.toFixed(1)); cur.style.opacity = run ? 1 : 0.25; }
+    const ph = r.querySelector('#ckph44'); if (ph) ph.textContent = run ? `θ = ${th.toFixed(0)}°` : '인버터 정지';
+  },
+  paint(s) {
+    const r = s.root; if (!r) return;
+    const inv = !!s.q.inv;
+    r.querySelectorAll('[data-tr] circle').forEach(c => { c.style.stroke = inv ? '#b6a8ff' : '#6b747c'; });
+    r.querySelectorAll('[data-trs] line').forEach(c => { c.style.stroke = inv ? COL.ac : '#3b4249'; });
+    const b = r.querySelector('[data-bct]'); if (b) b.style.stroke = s.rf ? COL.ac : '#6b747c';
+    const g = r.querySelector('[data-gch]'); if (g) g.style.stroke = s.q.ch ? '#5aa9ff' : '#2b3b4f';
+    const t = r.querySelector('#cksq44');
+    if (t) {
+      const n = SQ44.filter(([k]) => s.q[k]).length;
+      t.innerHTML = s.fr ? `<tspan style="fill:${RED}">중고장 — SIVFR 여자 · 자동 Reset Locking${s.frHard ? ' (IVF 용손: Reset 불가)' : ' → RESET SW로 복귀'}</tspan>`
+        : s.wt > 0 ? `<tspan style="fill:#ff9f43">경고장 — ${s.wt.toFixed(1)}초 뒤 자동 재기동</tspan>`
+        : n === SQ44.length ? `<tspan style="fill:${GRN}">정상 운전</tspan>${s.watch > 0 ? ` · 감시 ${s.watch.toFixed(0)}초 남음` : ''}`
+        : n ? `기동 중 ${n}/${SQ44.length} — ${SQ44[n - 1][2]}` : '정지';
+    }
+    this.igbt(s);
+  },
+  meter(s) {
+    const n = SQ44.filter(([k]) => s.q[k]).length, o = (b, t) => b ? `<tspan style="fill:${GRN}">${t}</tspan>` : t;
+    return `기동 순서  ${SQ44.map(([k], i) => o(s.q[k], ['HK', 'IVHB', 'BT', '쵸퍼', '인버터', 'SIVK'][i])).join(' → ')}   |   115 ${o(v44(s, '1420,760') > 50, '●')} · 114 ${o(v44(s, '1420,800') > 50, '●')} · 701 ${o(v44(s, '170,230') > 50, '●')}   |   103선 충전 ${o(s.rf && s.st.BCN, 'DC 100V')}${n ? '' : ''}`;
+  },
+  stTxt(s, e) {
+    if (e.k === 'thy') return s.fault.has(e.id) ? '<b class="r">고장</b>' : e.fn(s) ? '<b class="g">게이트 점호 → 도통 (ON)</b>' : '게이트 신호 없음 (OFF)';
+    if (e.id === 'HGS') return '닫힘 (교재 본문에 설명이 없어 그림대로 표시만)';
+    if (e.k === 'ld' && /^L[AB]/.test(e.id)) return s.q.inv ? '<b class="g">IGBT 스위칭 중</b> (아래 "IGBT 속도"로 느리게)' : '정지';
+    if (e.k === 'ld' && /^CI/.test(e.id)) return s.cur.has(e) ? '<b class="g">입력 있음</b>' : '입력 없음';
+    if (e.k === 'ld' && /^AL/.test(e.id)) return s.cur.has(e) ? '<b class="g">AC 440V 공급 중</b> (CM · MT 냉각 · C/I 송풍기 · 냉난방 · 객실 AC등)' : '<b class="r">전원 없음</b>';
+    return '';
+  },
+};
+
+/* =========================================================
    기호 (교재 2장 기준)
    ========================================================= */
 function symbol(s, e) {
@@ -2319,9 +2741,34 @@ function symbol(s, e) {
       // 표 2-4 접촉기 주 접점(접촉 편): 검은 막대 두 개와 그 사이 점선, 투입이면 막대가 붙음
       const g = on ? 1.6 : 5, c = on && lit ? col : INK, bar = u => { const a = P(u, -15), b = P(u + (u < 0 ? -5 : 5), 15); return `<rect x="${f(Math.min(a[0], b[0]))}" y="${f(Math.min(a[1], b[1]))}" width="${f(Math.abs(b[0] - a[0]))}" height="${f(Math.abs(b[1] - a[1]))}" style="fill:${c};stroke:${c};stroke-width:.6"/>`; };
       h += L(-11, 0, -g - 5, 0, c, 2) + L(g + 5, 0, 11, 0, c, 2) + bar(-g) + bar(g) + L(0, -17, 0, 17, on ? c : '#8a939b', 1.2, ';stroke-dasharray:2.4 2');
+      if (e.nc === 'b') h += L(-12, 16, 12, -16, c, 1.8);   // b형 접촉기 (평상시 닫힘, 동작하면 열림)
       break;
     }
-    case 'siv': {
+    case 'fuse': {
+      const bad = s.fault.has(e.id), c = bad ? RED : (lit ? col : INK), a = P(-14, -7), b = P(14, 7);
+      h += `<rect x="${f(Math.min(a[0], b[0]))}" y="${f(Math.min(a[1], b[1]))}" width="${f(Math.abs(b[0] - a[0]))}" height="${f(Math.abs(b[1] - a[1]))}" style="fill:#0b0d0f;stroke:${c};stroke-width:1.8"/>` + L(-10, 7, 10, -7, c, 1.8);
+      if (bad) { const q = P(0, -16); h += `<text x="${f(q[0])}" y="${f(q[1])}" class="tiny" text-anchor="middle" style="fill:${RED}">용손</text>`; }
+      break;
+    }
+    case 'ind': {
+      const c = lit ? col : INK, cmd = [['M', -24, 0]];
+      for (let i = 0; i < 4; i++) cmd.push(['Q', -24 + i * 12 + 6, -14, -24 + (i + 1) * 12, 0]);
+      h += Pd(cmd, c, 2) + L(-22, -16, 22, -16, c, 1.6) + L(-22, -20, 22, -20, c, 1.6);
+      break;
+    }
+    case 'thy': {
+      const k = e.sg, g = on, c = s.fault.has(e.id) ? RED : (lit && g ? col : INK);
+      h += Pd([['M', -7 * k, -8], ['L', -7 * k, 8], ['L', 7 * k, 0], ['Z']], c, 1.6, g ? c : '#0b0d0f') + L(7 * k, -8, 7 * k, 8, c, 2.4) + L(7 * k, 6, 13 * k, 14, g ? GRN : '#5b636b', 1.8);
+      break;
+    }
+    case 'siv': if (e.circ) {
+      const run = s.siv && s.siv[e.id] && !s.fault.has(e.id), bad = s.fault.has(e.id), r = e.circ;
+      h += `<circle cx="${cx}" cy="${cy}" r="${r}" style="fill:${run ? '#e8c24a' : '#2a2612'};stroke:${bad ? RED : run ? '#ffe27a' : '#8a7a40'};stroke-width:2.4"/>`;
+      h += `<text x="${cx}" y="${cy + 6}" class="lbl b" text-anchor="middle" style="fill:${run ? '#1b1606' : bad ? RED : '#c9b56a'}">SIV</text>`;
+      h += `<text x="${cx}" y="${cy + r + 18}" class="tiny" text-anchor="middle" style="fill:${bad ? RED : run ? GRN : '#8a939b'}">${bad ? '고장 (정지)' : run ? '가동' : '정지'}</text>`;
+      if (bad) h += L(-r * 0.6, -r * 0.6, r * 0.6, r * 0.6, RED, 2.4) + L(r * 0.6, -r * 0.6, -r * 0.6, r * 0.6, RED, 2.4);
+      break;
+    } else {
       const [bx, by, bw, bh] = e.box, run = s.siv && s.siv[e.id] && !s.fault.has(e.id), bad = s.fault.has(e.id);
       h += `<rect x="${bx}" y="${by}" width="${bw}" height="${bh}" style="fill:${run ? 'rgba(95,211,141,.10)' : '#0b0d0f'};stroke:${bad ? RED : run ? GRN : INK};stroke-width:2"/>`;
       h += `<text x="${bx + bw / 2}" y="${by + 40}" class="lbl b" text-anchor="middle" style="fill:${bad ? RED : '#e8ecef'}">SIV</text>`;
@@ -2445,14 +2892,16 @@ function conducts(s, e) {
   if (e.k === 'acmg') return s.acmgClosed;
   if (s.fault.has(e.id)) return false;
   switch (e.k) {
-    case 'w': case 'jp': case 'res': case 'coil': case 'lamp': case 'mot': case 'd': case 'ri': case 'vm': case 'ptp': case 'brg': return true;
+    case 'w': case 'jp': case 'res': case 'coil': case 'lamp': case 'mot': case 'd': case 'ri': case 'vm': case 'ptp': case 'brg': case 'fuse': case 'ind': return true;
+    case 'thy': return !!(e.fn && e.fn(s));
     case 'nfb': case 'lgs': case 'bk': case 'pan': return !!s.st[e.id];
     case 'pb': { const p = !!s.st[e.grp || e.id]; return e.nc === 'b' ? !p : p; }
     case 'ads': return e.rel ? !!s.R[e.rel].on === (e.pos === 'a') : s.st[e.grp] === e.pos;
     case 'cap': return !!e.acpass && s.sect === 'AC';
     case 'c': case 'mx': { const r = s.R[e.rel].on; return e.nc === 'a' ? r : !r; }
-    case 'mc': return s.R[e.rel].on;
-    case 'ld': case 'bz': return true;
+    case 'mc': return e.nc === 'b' ? !s.R[e.rel].on : s.R[e.rel].on;
+    case 'ld': return e.fn ? !!e.fn(s) : true;
+    case 'bz': return true;
     case 'sw': { const v = !!s.st[e.grp || e.id]; return e.inv ? !v : v; }
     case 'gate': case 'td': return !!(s.gs && s.gs[e.id]) && !e.off;   // Off Delay는 자기 전원으로 출력 (입력 · 출력 따로)
     case 'flt': return s.code === e.f;
@@ -2553,7 +3002,7 @@ function initSim(fk, sk, root) {
   M.E.forEach(e => {
     if (e.k === 'nfb' || e.k === 'lgs') s.st[e.id] = !(sc.off || []).includes(e.id);
     if (e.k === 'bk' || e.k === 'pb') s.st[e.grp || e.id] = false;
-    if (e.k === 'ads' && !e.rel && !(e.grp in s.st)) s.st[e.grp] = sc.ads || F.ads || 'DC';
+    if (e.k === 'ads' && !e.rel && !(e.grp in s.st)) s.st[e.grp] = (sc.st && sc.st[e.grp]) || e.def || sc.ads || F.ads || 'DC';
     if (e.k === 'pan') s.st[e.id] = !sc.panDown;
     if (e.k === 'sw') s.st[e.grp || e.id] = !(sc.off || []).includes(e.grp || e.id);
   });
@@ -2765,7 +3214,7 @@ function render(fk, sk) {
   let h = `<g id="ckroot" data-key="${fk}:${sk}">`;
   h += `<text x="20" y="22" class="tiny dim">${F.title} — 교재 그림을 2장 기호로 다시 그림 · 점선 테두리 기기는 눌러서 조작</text>`;
   h += `<text x="1580" y="22" class="tiny yel" text-anchor="end">상황: ${sc.n}</text>`;
-  if (F.view) { const [vw, vh] = F.view, k = Math.min(1580 / vw, 660 / vh); h += `<g class="wide" transform="translate(${((1600 - vw * k) / 2).toFixed(1)} 34) scale(${k.toFixed(4)})">`; }
+  if (F.view) { const [vw, vh] = F.view, k = Math.min(1580 / vw, 660 / vh); h += `<g class="${k < 0.8 ? 'wide' : 'wide2'}" transform="translate(${((1600 - vw * k) / 2).toFixed(1)} 34) scale(${k.toFixed(4)})">`; }
   h += M.deco;
   h += '<g>' + M.E.map(e => e.segs.map(q => `<path d="${q.d}" style="fill:none;stroke:${DIM};stroke-width:2"/>`).join('')).join('') + '</g>';
   h += '<g>' + M.E.map(e => e.segs.map(q => `<path data-l="${e.i}" d="${q.d}" pathLength="1" style="fill:none;stroke:${e.col};stroke-width:3;stroke-dasharray:1 2;stroke-dashoffset:1;opacity:0;stroke-linejoin:round"/>`).join('')).join('') + '</g>';
@@ -2812,7 +3261,7 @@ function act(s, id, how) {
   }
   if (how !== 'down') return;
   if (e.k === 'ads' && e.rel) return;
-  if (e.k === 'ads') { const g = e.grp; s.st[g] = s.st[g] === 'DC' ? 'AC' : 'DC'; logEv(s, `${g} → ${s.st[g]} 위치`); update(s); return; }
+  if (e.k === 'ads') { const g = e.grp, o = e.opts || ['DC', 'AC']; s.st[g] = o[(o.indexOf(s.st[g]) + 1) % o.length]; logEv(s, `${e.glab || g} → ${s.st[g]} 위치`); update(s); return; }
   if (e.k === 'pan') { s.st[id] = !s.st[id]; logEv(s, `${e.lab} ${s.st[id] ? '상승' : '하강'}`); update(s); return; }
   if (e.click && s.R[e.click] && s.R[e.click].keep) { const R = s.R[e.click]; R.on = !R.on; R.pend = null; logEv(s, `${R.nm} ${rTxt(R)} (직접 조작)`); update(s); return; }
   if (e.k === 'siv') {
@@ -2876,6 +3325,7 @@ function loop(ts) {
     else if (!k.startsWith(s.fk + ':')) lastCmd = S.ckc;
   }
   const sp = +(S.ckspd || '1'); const dt = dtR * (isNaN(sp) ? 1 : sp);
+  if (SIM.F.rt) SIM.F.rt(SIM, dtR, S);
   SIM.T += dt; tickEvents(SIM); if (SIM.F.air) airTick(SIM, dt); if (dt && gateSet(SIM, dt)) update(SIM); if (SIM.F.tick && dt) SIM.F.tick(SIM, dt); frame(SIM);
   if (POP && ts - (POP.tr || 0) > 150) { POP.tr = ts; refreshPop(SIM); }
   if (dt && Math.floor(SIM.T * 4) !== Math.floor((SIM.T - dt) * 4) && SIM.meterEl && SIM.F.meter) SIM.meterEl.innerHTML = SIM.F.meter(SIM);
@@ -2900,6 +3350,44 @@ document.addEventListener('click', e => {
 }, true);
 
 const DESC = {
+  // 그림 4-4 · 4-11 (고압보조 장치)
+  IVF: ['SIV 퓨즈', 'IVF : SIV Fuse', 'SIV 입력전원(DC 1,500V)의 과전류 시 SIV 장치를 보호해요. Fuse Box 안에 있어요. 용손되면 중고장(Reset으로 복귀 불가).'],
+  IVS: ['Knife Switch', 'IVS', 'SIV 유지보수 · 점검 때 점검자의 안전을 위해 수동으로 취급하는 스위치. 방전 회로를 구성해요. 눌러서 투입 · 개방.'],
+  IVHB: ['SIV 고속도차단기', 'IVHB', '정상 구동 · 정지 때 투입 · 차단되고, 보호장치가 동작하면 신속하게 차단해 SIV를 보호해요. 제어장치가 코일을 여자시켜 투입.'],
+  IVHBc: ['IVHB 코일', 'IVHB', 'SIV 제어장치가 기동 순서에 따라 여자시켜요. 여자 → IVHB 투입, 무여자 → 차단.'],
+  HK: ['방전 Contactor', 'HK', 'Normal Close Type(동작하면 열리는 형태). SIV 정상 구동 중에는 항상 동작(열림)해 있고, SIV가 정지하면 닫혀 FC에 충전된 전하를 안전하게 방전해요.'],
+  HKc: ['HK 코일', 'HK', '기동 때 제어장치가 가장 먼저 HK를 동작시켜 방전회로를 차단해요. 정지하면 무여자 → HK 닫힘(방전).'],
+  FL: ['Filter 리액터', 'FL', '입력전원(DC 1,500V)의 Ripple 전류를 평활하게 하고, FC와 함께 L-C 공진회로로 고조파를 제거해요.'],
+  SL: ['Smoothing 리액터', 'SL', '인버터부의 Chopper 작용 · Switching 작용으로 생길 수 있는 Ripple 전류와 고조파를 제거해요.'],
+  BT: ['보조 Thyristor', 'BT', 'FC1 · FC2가 RC를 거쳐 초기충전(2분압)된 뒤 게이트 점호로 ON → DC 1,500V를 바로 공급하고 쵸퍼가 동작을 시작해요.'],
+  RC: ['초기충전 저항 (RC)', 'RC', 'BT와 병렬. BT가 꺼져 있는 동안 이 저항을 거쳐 FC1 · FC2가 천천히 초기충전돼요 (교재 4.2.3.1 (5)).'],
+  FC: ['Filter Capacitor', 'FC', 'FL과 함께 입력전압 · 입력전류를 Filtering해 안정된 전원으로 SIV가 구동하게 해요. FC1 · FC2는 쵸퍼 입력, FC3 · FC4는 인버터 입력 쪽.'],
+  CH: ['쵸퍼 (Chopper)', 'CH1 · CH2 : GTO Thyristor', '상하 2중 Chopper로 SIV 제어장치가 교호로 동작시켜 인버터에 일정한 전원을 공급해요.'],
+  Dfw: ['다이오드', '쵸퍼부', '쵸퍼가 꺼진 동안 전류가 돌아 흐르는 길 (교재 그림 기호대로).'],
+  CMD: ['CMD', '쵸퍼부 중간점', '712선(FC 중간점)과 인버터 중간점 사이 기기. 교재 본문에 설명이 없어 그림대로만 그렸어요.'],
+  HV: ['전차선 전압계', 'HV', '701선 DC 1,500V가 들어오면 동작해요 (교재 3장).'],
+  HVR: ['저항', 'HV 회로', '전차선 전압계(HV) 쪽 저항.'],
+  HGS: ['HGS', '접지 쪽 스위치', '교재 본문에 설명이 없어 그림대로 표시만 했어요 (닫힘).'],
+  IGBT: ['인버터부 IGBT', 'Insulated Gate Bipolar Transistor', 'FC의 직류를 구형파 교류로 바꿔요. 12상 구조 = 6상 인버터 2대를 30° 위상차로 운전. 각 상의 위(U · V · W) · 아래(X · Y · Z) IGBT가 180°씩 번갈아 켜져요. 실제는 1초에 60번이라, 아래 "IGBT 속도"로 느리게 보세요.'],
+  SIVK: ['SIV 출력 접촉기', 'SIVK', '출력이 부하에 공급할 수 있는 충분한 전압 · 주파수(AC 3상 440V 60Hz)가 되면 제어장치가 투입하고, 부족하면 자동 차단해요.'],
+  SSK: ['외부전원 접촉기', 'SSK', 'SIV를 구동하지 않고 외부(SSS)에서 AC 3상 440V를 받아 고압보조 장치를 점검 · 정비할 때 투입. 눌러서 투입 · 개방.'],
+  SSCN: ['외부전원 회로차단기', 'SSCN', '외부전원 공급 장치(SSS) → SSCN → SSK → 고압보조 부하. 눌러서 투입 · 차단.'],
+  IVCN44: ['SIV 제어 NFB', 'IVCN', '103선 → IVCN → 115선 → SIV 제어장치(기동 준비). 차단하면 SIV가 정지하고 연장급전 회로가 구성돼요. 눌러서 투입 · 차단.'],
+  AMCN: ['AMCN', 'M′차 103선', 'M′차 103선 → AMCN → L1RR(a)(직류 구간) 또는 SIVSR(a)(교류 구간) → 114b선 → SIV 기동명령. 눌러서 투입 · 차단.'],
+  L1RR: ['L1RR (a)', 'L1 투입 확인 계전기', '직류 구간에서 L1이 투입되면 여자 → 114b선으로 SIV 기동명령 (교재 3장). 눌러서 여자 · 무여자.'],
+  SIVSR: ['SIVSR (a)', 'SIV Start Relay', '교류 구간에서 SIV 기동 계전기 여자 → 114b선으로 SIV 기동명령. 눌러서 여자 · 무여자.'],
+  RS44: ['RESET SW', 'Reset Switch', '6선 → SIV 제어장치. 중고장(SIVFR 여자) 뒤 눌러서 복귀시켜요. 운전실에서는 MCBOS → RS → 3초 후 MCBCS 순서로 취급.'],
+  SIVFR: ['SIV Fault Relay', 'SIVFR', 'SIV 중고장이면 제어장치가 여자시켜 TGIS "SIV 고장", Fault등 · 차측등이 켜져요. ESPS 연장급전은 SIVFR이 여자된 경우에만 돼요.'],
+  CI: ['SIV 제어장치 입력', 'SIV PLC', '115선(IVCN) · 114b선(기동명령) · 6선(RESET)이 들어오는 곳. 115 · 114b · 701 DC 1,500V 셋 중 하나라도 없으면 SIV는 구동하지 않아요.'],
+  ACload: ['고압보조 부하', 'AC 440V 60Hz', '충전장치 · CM(공기압축기) · MT 냉각장치 · C/I 송풍기 · 냉난방 · 객실 AC등.'],
+  MCB411: ['주회로 차단기', 'MCB', 'M′차 옥상. 투입되면 Pan의 전기가 SIV 쪽(DC 1,500V)으로 가요. 눌러서 투입 · 차단.'],
+  SIV411: ['보조전원장치', 'SIV', 'DC 1,500V를 받아 AC 3상 440V 60Hz를 만들어 그 Unit에 공급해요. TC1 · T1 · TC2에 1대씩. 눌러서 고장 ↔ 복귀.'],
+  ESKN: ['연장급전 회로차단기', 'ESKN', '103선 → ESKN(on) → IVCN(b) → ESS → 168선. 눌러서 투입 · 차단.'],
+  IVCNb: ['IVCN (b) 연동', 'SIV 제어 NFB', 'IVCN이 차단되어야 닫히는 연동. SIV 고장이면 ESPS 취급으로 IVCN이 자동 차단(Trip), Pan 하강 등은 배전반 IVCN을 직접 차단 → 연장급전. 눌러서 IVCN 투입 · 차단.'],
+  ESS: ['연장급전 선택 스위치', 'ESS', '"①" · "자차(N)" · "②" 3위치. TC1은 ②, TC2는 ①로 설정(어느 쪽이든 같은 168선이라 의미 없음), T1은 선택 가능하지만 ①로 설정. 자차(N)면 연장급전이 안 돼요. 눌러서 위치 바꾸기.'],
+  ESKS: ['연장급전 접촉기 스위치', 'ESKS', 'ESK가 있는 T차(3 · 6호차) 배전반. 6 · 10량 편성은 "T"(⑩) 위치, 8량은 "N" 위치. 연장급전이 안 되면 확인해요. 눌러서 ⑩ ↔ ⑧.'],
+  ESKc: ['ESK 투입 코일', 'ESK', '168선 → T차 ESKS ⑩ → ESK 투입 코일 여자 → ESK 투입.'],
+  ESKm: ['연장급전 접촉기', 'ESK : Extension Supply Contactor', 'T차(3 · 6호차) 하부. 투입되면 정상 SIV의 AC 440V를 고장 Unit에 공급해요.'],
   BatKN1: ['축전지 접촉기 회로차단기 1', 'NFB BatK', '102선 → BatKN1 → 102a선 → 제동 제어기 접점(S2) → 104선. 제동 핸들을 투입한 TC차에서 104선에 축전지 전압을 보냅니다.'],
   BatKN2: ['축전지 접촉기 회로차단기 2', 'NFB BatK', '104선 → Dd → BatKN2 → BatK 코일 → LGS. 전 · 후부 TC차와 T1차에 있습니다.'],
   BatN1: ['축전지 회로차단기 1', 'NFB Battery', 'Bat → 101선 → BatN1 → 102선. 102선에는 항상 축전지 전압이 가압되어 있습니다.'],
@@ -3020,6 +3508,7 @@ Object.assign(DESC, {
 const KIND = { gate: '논리 · 측정 기기', td: '시한 기기 (Time Delay)', ld: '장치', flt: '판독기 (코드 주파수 필터)', ms: '주간제어기(역전 핸들) 캠 접점', sw: '스위치', bz: '경보 (Alarm)', btn: '운전 취급', c: '연동 (계전기 접점)', nfb: '회로 차단기', lgs: 'LGS 및 접지', pb: '푸시버튼 스위치', mc: '전자 접촉기 주 접점', coil: '계전기 · 접촉기 코일', lamp: '표시등', d: '다이오드', mot: '전동기', res: '저항', bk: '제동 제어기 접점', bat: '축전지', acmg: '조압기 (압력 스위치)', siv: '정지형 인버터', vm: '전압계', ads: '선택 스위치', mx: '기계적 보조 접점', pan: '팬터그래프', ptp: '계기용 변압기 1차', pts: '계기용 변압기 2차', brg: '정류기', cap: '콘덴서' };
 function stateTxt(s, e) {
   const on = conducts(s, e);
+  if (s.F.stTxt) { const t = s.F.stTxt(s, e, on); if (t) return t; }
   switch (e.k) {
     case 'nfb': case 'lgs': return s.st[e.id] ? '투입 (ON)' : '<b class="r">차단 (OFF)</b>';
     case 'sw': return e.grp ? `${e.grp} ${s.st[e.grp] ? '정상 위치' : '<b class="r">차단 취급</b>'} → 이 접점 ${on ? '<b class="g">닫힘</b>' : '열림'}${e.inv ? ' (차단 취급하면 닫히는 우회 접점)' : ''}` : s.st[e.id] ? '정상 (연결)' : '<b class="r">개방 (차단)</b>';
@@ -3079,6 +3568,14 @@ function hvTxt(s, t) {
     case 'div': return ac ? '교류 (저항을 거친 전압 · 값은 교재에 없음)' : '직류 (저항으로 나뉜 전압 · 값은 교재에 없음)';
     case 'sec': return 'AC 100 V (PT 2차)';
     case 'rect': return '직류 (정류된 전압 · 값은 교재에 없음)';
+    case 'dc1500': return 'DC 1,500 V';
+    case 'd100': return 'DC 100 V';
+    case 'ac440': return 'AC 3상 440 V 60Hz';
+    case 'ac220': return 'AC 3상 220 V (변압기 1차 · 구형파)';
+    case 'ac76': return 'AC 76 V (충전용 변압기 2차)';
+    case 'fc': return '직류 (FC 초기충전 · 값은 교재에 없음)';
+    case 'chop': return '직류 (쵸퍼 출력 · 값은 교재에 없음)';
+    case 'ext': return 'AC 3상 440 V (외부 전원)';
     default: return '가압';
   }
 }
@@ -3204,7 +3701,7 @@ if (!document.getElementById('ckcss')) {
 }
 
 /* ---------- 장면 · 목차 ---------- */
-['22', '23', '24', '29', '33', '36', '41', '42', '43', '45', 'a36', 'a40', 'a41', 'a42', 'a45', 'a46', 'a46w', 'a47', 'a48', 'a49', 'a54', 'a57', 'a60'].forEach(fk => { SC['ck' + fk] = { cams: { full: [800, 380, 1600] }, sigx: S => V(S, 'ck' + fk), build: S => render(fk, V(S, 'ck' + fk)) }; });
+['22', '23', '24', '29', '33', '36', '41', '42', '43', '45', 's44', 's411', 'a36', 'a40', 'a41', 'a42', 'a45', 'a46', 'a46w', 'a47', 'a48', 'a49', 'a54', 'a57', 'a60'].forEach(fk => { SC['ck' + fk] = { cams: { full: [800, 380, 1600] }, sigx: S => V(S, 'ck' + fk), build: S => render(fk, V(S, 'ck' + fk)) }; });
 const SET = (fk, sk, c) => { const o = { ['ck' + fk]: sk }; Object.defineProperty(o, 'ckc', { enumerable: true, get: () => `${fk}:${sk}|${c}|${Math.random().toString(36).slice(2, 7)}` }); return o; };
 TABS.splice(TABS.findIndex(t => t.id === 'car') + 1, 0, { id: 'ckt', code: 'CKT', name: '회로도' });
 // ---- ATC (신호 탭, ATS 회로도 다음) ----
@@ -3509,6 +4006,26 @@ TOPICS.push(
       { at: [1200, 630], set: SET('45', 'mcbon', 'none'), cap: '<b>MCB가 투입된 채</b> ADS를 돌리면 MCB(차단 보조 접점)이 열려 있어 <b>ADCg가 절환되지 않아요</b>', dur: 8000, focus: [] },
       { at: [1200, 630], set: SET('45', 'tods', 'pb:MCBCS:2.4'), cap: '교류 구간(AC등 점등): ADS AC → MCBCS → <b>7선 → ADAN → 7a → MCB(차단) → 7b → ADCg AC 측 코일 → 100b3</b> → AC 측 절환 → <b>ADAR1 · 2</b> 여자', dur: 10000, focus: [] },
       { at: [1200, 630], set: SET('45', 'ok', 'none'), cap: '직접 해 보세요: <b>ADS · MCBCS · MCBOS · EPanDS · MCB · ADAN · ADDN</b>을 눌러요. MCBOS를 누르면 MCBHR(O) → Reset → 1선 무가압.', dur: 7000, focus: [] },
+    ] },
+  { id: 'cks44', tab: 'ckt', ic: 'SIV', name: 'SIV 주 회로도 (그림 4-4)', scene: 'cks44', ctl: ['ov_cks44', 'ov_ckigbt', 'ov_ckspd', 'ov_ckrst'], pins: [], no3d: true,
+    steps: [
+      { at: [800, 380], set: SET('s44', 'ok', 'reset'), cap: 'SIV = <b>입력부 → 쵸퍼부 → 인버터부 → 출력부 → 충전장치</b>. 701선 DC 1,500V → IVF → IVS → IVHB → FL → BT → 쵸퍼(CH1 · CH2) → SL → 12상 IGBT 인버터 → TR1 · TR2 → <b>AC 440V 60Hz</b> → SIVK → 부하, BCT → RF → BCN → <b>103선 DC 100V</b>', dur: 13000, focus: [] },
+      { at: [800, 380], set: SET('s44', 'ok', 'none'), cap: '<b>인버터부</b>: 6상 인버터 2대를 <b>30° 위상차</b>로 운전 → 변압기에서 합성. IGBT는 실제 60Hz(1주기 1/60초)라 너무 빨라서, 아래 <b>IGBT 속도</b>로 1주기 10초 · 20초 · 30° 한 칸씩 볼 수 있어요. 초록 = 켜진 IGBT', dur: 14000, focus: [] },
+      { at: [800, 380], set: SET('s44', 'start', 'reset'), cap: '<b>기동</b>: ① 103 → IVCN → <b>115선</b> ② Pan · MCB → <b>701선 DC 1,500V</b> ③ M′차 103 → AMCN → L1RR(a) · SIVSR(a) → <b>114b선</b>(기동명령). 셋 다 있으면 → HK 동작 → IVHB 투입 → FC 초기충전(RC) → BT 점호 → 쵸퍼 → 인버터 → <b>SIVK 투입</b>', dur: 16000, focus: [] },
+      { at: [800, 380], set: SET('s44', 'stop', 'reset'), cap: '<b>정지 제어</b>: Pan 하강 · MCB 차단, IVCN · AMCN 차단, 보호장치 동작 → <b>IVHB 차단 · HK 닫힘</b>(FC 방전)', dur: 9000, focus: [] },
+      { at: [800, 380], set: SET('s44', 'warn', 'reset'), cap: '<b>경고장</b>: 즉시 IVHB 차단 → 정지 → <b>3초 후 자동 Reset</b>으로 재기동 → 60초 감시 (모니터 표시 · Fault등 없음)', dur: 16000, focus: [] },
+      { at: [800, 380], set: SET('s44', 'warn2', 'reset'), cap: '감시 60초 안에 재고장 → <b>중고장</b> → SIVFR 여자 (Fault등 · 차측등 · "SIV 고장") · 자동 Reset Locking', dur: 22000, focus: [] },
+      { at: [800, 380], set: SET('s44', 'heavy', 'reset'), cap: '<b>중고장</b> → SIVFR 여자. 그림의 <b>RESET SW</b>를 누르면 복귀 → 재기동. IVF 용손처럼 Reset으로 안 되면 <b>연장급전</b>(그림 4-11)', dur: 12000, focus: [] },
+      { at: [800, 380], set: SET('s44', 'ext', 'reset'), cap: '<b>외부전원 공급(SSS)</b>: SIV를 구동하지 않고 외부 AC 3상 440V → SSCN → SSK → 고압보조 부하 · 충전장치. 직접 해 보세요: <b>IVS · IVCN · AMCN · L1RR · SIVSR · BCN · SSK · SSCN · RESET SW</b>를 눌러요', dur: 12000, focus: [] },
+    ] },
+  { id: 'cks411', tab: 'ckt', ic: 'ESK', name: '연장급전 간략도 (그림 4-11)', scene: 'cks411', ctl: ['ov_cks411', 'ov_ckspd', 'ov_ckrst'], pins: [], no3d: true,
+    steps: [
+      { at: [800, 380], set: SET('s411', 'ok', 'reset'), cap: '10량 편성은 SIV 3대(<b>TC1 · T1 · TC2</b>)가 3개 Unit(3량 · 3량 · 4량)에 따로 AC 440V를 공급해요. M′차 Pan → MCB → <b>DC 1,500V</b> → SIV → <b>U401 · V401 · W401</b>. Unit 사이는 3 · 6호차 T차의 <b>ESK(연장급전 접촉기)</b>로 끊겨 있어요', dur: 11000, focus: [] },
+      { at: [800, 380], set: SET('s411', 'f1', 'reset'), cap: '<b>전부 Unit SIV 중고장</b> → 그 Unit AC 440V 끊김 → 운전실 <b>ESPS</b> 취급 → 고장차 IVCN 자체 차단 → <b>103선 → ESKN → IVCN(b) → ESS ② → 168선 → 3호차 ESKS ⑩ → ESK 코일</b> → ESK 투입 → 중간 Unit SIV가 전부 Unit까지 공급', dur: 13000, focus: [] },
+      { at: [800, 380], set: SET('s411', 'f2', 'reset'), cap: '<b>중간 Unit(T1) SIV 고장</b> → ESS <b>①</b>(설정 위치) → 3호차 ESK → <b>전부 SIV</b>가 6량 담당. ② 위치면 6호차 ESK → 후부 SIV가 7량을 맡아 부하가 커서 ①로 둬요', dur: 12000, focus: [] },
+      { at: [800, 380], set: SET('s411', 'f3', 'reset'), cap: '<b>후부 Unit SIV 고장</b> → 후부 TC차 IVCN 차단 → ESS → 168선 → <b>6호차 ESKS ⑩ → ESK</b> 투입 → 중간 Unit SIV가 후부 Unit 공급', dur: 11000, focus: [] },
+      { at: [800, 380], set: SET('s411', 'pan', 'reset'), cap: 'SIV 고장이 아닌 경우(Pan 하강 · 완전부동 등)는 ESPS로 안 되고 <b>고장차 배전반 IVCN을 직접 차단</b>해야 연장급전이 돼요', dur: 11000, focus: [] },
+      { at: [800, 380], set: SET('s411', 'essn', 'reset'), cap: '연장급전이 안 되면 <b>ESS가 자차(N)</b> 위치인지, T차 <b>ESKS가 ⑩(T) 위치</b>인지 확인해요. 직접 해 보세요: 그림의 <b>Pan · MCB · ESKN · IVCN · ESS · ESKS</b>를 누르고, <b>SIV</b>를 누르면 고장 ↔ 복귀', dur: 12000, focus: [] },
     ] }
 );
 })();
