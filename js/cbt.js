@@ -33,7 +33,8 @@
       const n = j + 1, sel = a === n, cls = ['cn', sel ? 'sel' : '', rv && n === q.a ? 'ans' : '', rv && sel && n !== q.a ? 'wrong' : ''].join(' ');
       return `<div class="opt" data-q="${k}" data-o="${n}"><span class="${cls}">${sel && !rv ? '' : CN[j].replace(/[①-⑤]/, String(n))}</span><span>${t}</span></div>`;
     }).join('');
-    const tag = rv ? `<div class="rvtag ${a === q.a ? 'o' : 'x'}">${a === q.a ? '정답' : a ? `오답 · 정답 ${CN[q.a - 1]}` : `안 푼 문제 · 정답 ${CN[q.a - 1]}`}</div>` : '';
+    const tag = rv ? `<div class="rvtag ${a === q.a ? 'o' : 'x'}">${a === q.a ? '정답' : a ? `오답 · 정답 ${CN[q.a - 1]}` : `안 푼 문제 · 정답 ${CN[q.a - 1]}`}</div>`
+      + `<div class="expl${q.e ? '' : ' empty'}"><div class="eh"><b>풀이</b>${q.src ? `<span class="esrc">출처 : ${q.src}</span>` : ''}</div><div class="eb">${q.e || '풀이 준비 중이에요.'}</div></div>` : '';
     return `<div class="q" id="q${k}"><button class="cb ${S.chk[k] ? 'on' : ''}" data-ck="${k}" title="체크 문제"></button><span class="qn">${pad(q.no)}.</span><span class="qt">${q.q}</span>${q.img ? `<img class="qimg" src="${q.img}" alt="">` : ''}<div class="opts">${opts}</div>${tag}</div>`;
   }
   function renderQ() {
