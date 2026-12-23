@@ -2261,7 +2261,7 @@ FIGS['s411'] = {
     f2: { n: '중간 Unit(T1) SIV 중고장 → ESPS · ESS ① → 3호차 ESK (전부 SIV가 공급)', go: [[1.5, 'flt:2:1'], [4.5, 'esps:x:1']] },
     f2b: { n: '중간 Unit SIV 중고장 · ESS ② 위치 → 6호차 ESK (후부 SIV가 공급)', st: { ESS2: '②' }, go: [[1.5, 'flt:2:1'], [4.5, 'esps:x:1']] },
     f3: { n: '후부 Unit(TC2) SIV 중고장 → ESPS 취급 → 6호차 ESK 투입', go: [[1.5, 'flt:3:1'], [4.5, 'esps:x:1']] },
-    pan: { n: '2호차 Pan 하강 (완전부동) → IVCN 직접 차단 → 연장급전', go: [[1.5, 'pdn:2:0'], [5, 'ivcn:1:0']] },
+    pan: { n: '2호차 Pan 하강 (완전부동) → IVCN 직접 차단 → 연장급전', go: [[1.5, 'pdn:1:0'], [5, 'ivcn:1:0']] },
     essn: { n: '고장차 ESS가 자차(N) 위치 → 연장급전 안 됨', st: { ESS1: 'N' }, go: [[1.5, 'flt:1:1'], [4.5, 'esps:x:1']] },
     esks: { n: '3호차 ESKS가 ⑧ 위치 → 연장급전 안 됨', st: { ESKS1: '⑧' }, go: [[1.5, 'flt:1:1'], [4.5, 'esps:x:1']] },
   },
@@ -2292,7 +2292,7 @@ FIGS['s411'] = {
       U411.forEach(x => { if (s.fault.has('SIV' + x.k) && s.R['IVCN' + x.k].on) { s.R['IVCN' + x.k].on = false; logEv(s, `고장차(${x.car}) SIVFR(a) → IVCN Trip 코일 → IVCN 자체 차단`); } });
       update(s); return true;
     }
-    if (a === 'pdn') { s.st['Pan' + id] = false; logEv(s, `${id === '2' ? 2 : id === '4' ? 4 : 8}호차 Pan 하강 → 그 Unit SIV DC 1,500V 끊김`); update(s); return true; }
+    if (a === 'pdn') { s.st['Pan' + id] = false; logEv(s, `${id === '1' ? 2 : id === '2' ? 4 : 8}호차 Pan 하강 → 그 Unit SIV DC 1,500V 끊김`); update(s); return true; }
     if (a === 'ivcn') { s.R['IVCN' + id].on = v === '1'; logEv(s, `${u.car} 배전반 IVCN ${v === '1' ? '투입' : '수동 차단'}`); update(s); return true; }
     return false;
   },
