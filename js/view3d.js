@@ -1104,6 +1104,89 @@ MODELS.ats3d = ['운전 보안장치 (ATS · ATC · ATP)', buildAts];
 MODELS.tcirc = ['궤도회로 · 폐색 (2폐색)', buildTcirc];
 MODELS.derail = ['탈선계수 (윤축 · 레일)', buildDerail];
 MODELS.tkind = ['분기기 종류', buildKind];
+/* MCB 조작 기구 3D (그림 2-59 · 2-62 · 2-65) — 회로도 '그림 2-58' 화면과 같이 움직임 (window.__S.mcbM) */
+function buildMcb3d() {
+  newModel();
+  const G = window.MCBG; if (!G) return Object.assign(CUR, { c: [9, 0, 5], d: 16 });
+  const P = G.P, K = 0.01, Z = y => (1060 - y) * K, X = x => x * K;
+  const V = ([x, y], d = 0) => [X(x), d, Z(y)];
+  const toS = p => [p[0] / K, 1060 - p[2] / K];
+  const now = () => performance.now() / 1000;
+  const st0 = st => { const m = st && st.mcbM; return m && now() - (m.wall || 0) < 0.6 ? m : G.demo(now()); };
+  const rotM = (deg, pv) => (k, p) => { const q = G.rot(toS(p), deg * k, pv); return [X(q[0]), p[1], Z(q[1])]; };
+  const ext = (pts, d, c, w = 1.4) => { const A = pts.map(p => V(p, -d)), B = pts.map(p => V(p, d)); poly(A, c, w, true); poly(B, c, w, true); A.forEach((a, i) => ln(a, B[i], c, 0.8)); };
+  const L3 = (id, name, p, b, cat) => { LBL(id, 'mcb', name, p, b); if (cat) CUR.labels[CUR.labels.length - 1].cat = cat; };
+  const T = (id, x0, x1, y0, y1, d) => [X(x0), X(x1), -d, d, Z(y1), Z(y0)];
+  // 받침
+  box(0.6, 17.4, -0.7, 0.7, -0.05, 0, 'grid2');
+  // 전자밸브 MCB-C
+  box(X(90), X(330), -0.45, 0.45, Z(640), Z(430), 'eq:mk_valve'); ln(V([112, 458], -0.46), V([302, 618], -0.46), 'eq:mk_valve'); ln(V([302, 458], -0.46), V([112, 618], -0.46), 'eq:mk_valve');
+  L3('mk_valve', 'MCB-C (투입 전자밸브)', [X(210), 0, Z(420)], T(0, 90, 330, 430, 640, 0.45), 'air');
+  box(X(330), X(470), -0.35, 0.35, Z(640), Z(470), 'eq:mk_vbody');
+  MV = 'mk_val'; box(X(385), X(415), -0.15, 0.15, Z(580), Z(520), 'eq:mk_vbody'); MV = null;
+  mvDef('mk_val', st => st0(st).v != null ? st0(st).v : st0(st).ci, (k, p) => [p[0], p[1], p[2] + 0.26 * k], 6);
+  ln(V([400, 470]), V([400, 400]), 'eq:mk_pipe', 3); LBL('mk_exh', 'mcb', '배기', V([400, 390]));
+  poly([V([440, 640]), V([440, 700]), V([170, 700])], 'eq:mk_pipe', 3); LBL('mk_sup0', 'mcb', '제어 공기 공급 5㎏/㎠', V([200, 715]));
+  // 공기관 · 제어 실린더
+  const pp = [[470, 600], [620, 600], [620, 975], [800, 975], [800, 950]];
+  [-0.07, 0.07].forEach(d => poly(pp.map(p => V(p, d)), 'eq:mk_pipe', 2));
+  L3('mk_pipe', '제어공기 (5㎏/㎠)', V([640, 640]), undefined, 'air');
+  [950, 790].forEach(y => circ(X(800), 0, Z(y), 0.5, 'z', 'eq:mk_cyl', 24)); [[0.5, 0], [-0.5, 0], [0, 0.5], [0, -0.5]].forEach(([dx, dy]) => ln([X(800) + dx, dy, Z(950)], [X(800) + dx, dy, Z(790)], 'eq:mk_cyl'));
+  L3('mk_cyl', '제어 실린더', [X(800) + 0.7, 0, Z(870)], [X(750), X(850), -0.5, 0.5, Z(950), Z(790)], 'air');
+  MV = 'mk_pis'; circ(X(800), 0, Z(905), 0.47, 'z', 'eq:mk_pis', 22); circ(X(800), 0, Z(919), 0.47, 'z', 'eq:mk_pis', 22); ln(V([800, 905]), V([800, 650]), 'eq:mk_pis', 3); box(X(782), X(818), -0.15, 0.15, Z(652), Z(644), 'eq:mk_pis'); MV = null;
+  mvDef('mk_pis', st => st0(st).c, (k, p) => [p[0], p[1], p[2] + 0.9 * k], 5);
+  L3('mk_pis', '피스톤 · 피스톤봉', [X(800) - 0.9, 0, Z(760)], [X(750), X(850), -0.5, 0.5, Z(919), Z(644)]);
+  const zt = Z(800), zp0 = Z(905);
+  MV = 'mk_csp'; { const pts = []; for (let i = 0; i <= 96; i++) { const a = i / 96 * Math.PI * 2 * 8; pts.push([X(800) + Math.cos(a) * 0.32, Math.sin(a) * 0.32, zp0 + (zt - zp0) * i / 96]); } poly(pts, 'eq:mk_csp', 1); } MV = null;
+  mvDef('mk_csp', st => st0(st).c, (k, p) => { const zp = zp0 + 0.9 * k; return [p[0], p[1], zt - (zt - p[2]) * (zt - zp) / (zt - zp0)]; }, 5);
+  // 서포팅 레버 · 패드 플레이트
+  MV = 'mk_sup'; ext([[722, 765], [748, 765], [790, 590], [792, 560], [770, 560], [760, 600]], 0.12, 'eq:mk_sup'); MV = null;
+  mvDef('mk_sup', st => st0(st).t, rotM(-14, P.SUP), 5); L3('mk_sup', '서포팅 레버', V([700, 690]), T(0, 722, 792, 560, 765, 0.12));
+  box(X(752), X(808), -0.15, 0.15, Z(534), Z(520), 'eq:mk_pad'); L3('mk_pad', '패드 플레이트', V([720, 515]), T(0, 752, 808, 520, 534, 0.15));
+  // 66레버 · Hook 레버 · Trip 레버 · Trip Coil
+  MV = 'mk_66'; ext([[950, 645], [968, 640], [1068, 790], [1050, 800]], 0.1, 'eq:mk_66'); MV = null; mvDef('mk_66', st => st0(st).t, rotM(-15, P.L66), 5); L3('mk_66', '66레버', V([1080, 735]), T(0, 950, 1068, 640, 800, 0.1));
+  MV = 'mk_hook'; ext([[1110, 810], [1176, 840], [1172, 858], [1150, 852], [1106, 832]], 0.1, 'eq:mk_hook'); MV = null; mvDef('mk_hook', st => st0(st).t, rotM(-20, P.HOOK), 5); L3('mk_hook', 'Hook 레버', V([1110, 870]), T(0, 1106, 1176, 810, 858, 0.1));
+  MV = 'mk_trip'; ext([[1334, 795], [1350, 792], [1362, 940], [1346, 942]], 0.1, 'eq:mk_trip'); MV = null; mvDef('mk_trip', st => st0(st).t, rotM(-22, P.TRIP), 5); L3('mk_trip', 'Trip 레버', V([1400, 840]), T(0, 1334, 1362, 792, 942, 0.1));
+  box(X(1180), X(1290), -0.3, 0.3, Z(955), Z(895), 'eq:mk_tcoil'); L3('mk_tcoil', 'Trip Coil (MCB-T)', V([1235, 880]), T(0, 1180, 1290, 895, 955, 0.3));
+  MV = 'mk_plg'; box(X(1230), X(1335), -0.07, 0.07, Z(932), Z(918), 'eq:mk_plg'); MV = null; mvDef('mk_plg', st => st0(st).t, (k, p) => [p[0] + 0.3 * k, p[1], p[2]], 5);
+  // 링크 (끝점 따라감)
+  const link = (n, a, b, fa, fb, tg, c, w) => { MV = n; ln(V(a), V(b), c, w); MV = null; mvDef(n, tg, (k, p) => { const s = toS(p), q = Math.hypot(s[0] - a[0], s[1] - a[1]) < 2 ? fa(k) : Math.hypot(s[0] - b[0], s[1] - b[1]) < 2 ? fb(k) : s; return [X(q[0]), p[1], Z(q[1])]; }, 5); };
+  link('mk_lk1', [958, 650], [772, 630], k => G.rot([958, 650], -15 * k, P.L66), k => G.rot([772, 630], -14 * k, P.SUP), st => st0(st).t, 'eq:mk_66', 3);
+  link('mk_lk2', [1168, 846], [1340, 800], k => G.rot([1168, 846], -20 * k, P.HOOK), k => G.rot([1340, 800], -22 * k, P.TRIP), st => st0(st).t, 'eq:mk_hook', 1.4);
+  link('mk_lk3', P.Ax, [690, 395], k => G.pose(k, 0, 0).Ax, k => G.rot([690, 395], -35 + 70 * k, P.AUX), st => st0(st).p, 'eq:mk_aux', 2);
+  // 70레버 · 롤러
+  [-0.1, 0.1].forEach(d => { MV = 'mk_l70'; ln(V(P.R0, d), V(P.Q, d), 'eq:mk_l70', 4); MV = null; });
+  mvDef('mk_l70', st => st0(st).p, (k, p) => { const s = toS(p), q = G.pose(k, 0, 0), n = Math.hypot(s[0] - P.R0[0], s[1] - P.R0[1]) < 2 ? q.R : q.Q; return [X(n[0]), p[1], Z(n[1])]; }, 5);
+  L3('mk_l70', '70레버', V([890, 600]), T(0, 800, 970, 510, 640, 0.1));
+  MV = 'mk_rol'; circ(X(800), -0.13, Z(640), 0.12, 'y', 'eq:mk_rol', 14); circ(X(800), 0.13, Z(640), 0.12, 'y', 'eq:mk_rol', 14); MV = null;
+  mvDef('mk_rol', st => st0(st).p, (k, p) => { const R = G.pose(k, 0, 0).R; return [p[0] + X(R[0] - P.R0[0]), p[1], p[2] - (R[1] - P.R0[1]) * K]; }, 5);
+  L3('mk_rol', '롤러', V([770, 650]), T(0, 788, 812, 628, 652, 0.15));
+  // 주 레버
+  MV = 'mk_main';
+  ext([[-64, -60], [-40, -74], [72, -74], [84, -48], [86, 32], [72, 56], [4, 98], [-24, 94], [-34, 40], [-70, -30]].map(([x, y]) => [P.Om[0] + x, P.Om[1] + y]), 0.16, 'eq:mk_main', 1.8);
+  [P.Om, P.Q, P.Pr, P.Sp, P.Ax].forEach(q => circ(X(q[0]), 0, Z(q[1]), 0.06, 'y', 'eq:mk_main', 10));
+  L3('mk_main', '주 레버', V([1000, 460]), T(0, 830, 990, 396, 570, 0.16));
+  MV = null; mvDef('mk_main', st => st0(st).p, rotM(-25, P.Om), 5);
+  ln(V(P.Om, -0.4), V(P.Om, 0.4), 'eq:mk_frame', 2);
+  // 신속 차단 스프링
+  MV = 'mk_spr'; { const a = V(P.Sp), b = V(P.ANC), pts = []; for (let i = 0; i <= 160; i++) { const u = i / 160, ang = u * Math.PI * 2 * 12; pts.push([a[0] + (b[0] - a[0]) * u, Math.cos(ang) * 0.13, a[2] + (b[2] - a[2]) * u + Math.sin(ang) * 0.13]); } poly(pts, 'eq:mk_spr', 1.2); } MV = null;
+  mvDef('mk_spr', st => st0(st).p, (k, p) => { const a = V(P.Sp), b = V(P.ANC), u = Math.max(0, Math.min(1, (p[0] - a[0]) / (b[0] - a[0]))), base = [a[0] + (b[0] - a[0]) * u, 0, a[2] + (b[2] - a[2]) * u], off = [p[0] - base[0], p[1], p[2] - base[2]], n = V(G.pose(k, 0, 0).Sp); return [n[0] + (b[0] - n[0]) * u + off[0], off[1], n[2] + (b[2] - n[2]) * u + off[2]]; }, 5);
+  L3('mk_spr', '신속 차단 스프링', V([1110, 360]), T(0, 960, 1250, 375, 405, 0.14));
+  box(X(1244), X(1256), -0.35, 0.35, Z(420), Z(360), 'eq:mk_frame');
+  // 보조 스위치
+  box(X(560), X(710), -0.3, 0.3, Z(437), Z(355), 'eq:mk_auxb'); L3('mk_auxb', '보조 스위치 (a · b접점)', V([635, 340]), T(0, 560, 710, 355, 437, 0.3));
+  MV = 'mk_aux'; ln(V(P.AUX, -0.1), V([692, 395], -0.1), 'eq:mk_aux', 3); ln(V(P.AUX, 0.1), V([692, 395], 0.1), 'eq:mk_aux', 3); MV = null; mvDef('mk_aux', st => st0(st).p, (k, p) => { const q = G.rot(toS(p), -35 + 70 * k, P.AUX); return [X(q[0]), p[1], Z(q[1])]; }, 5);
+  // 로드 · 진공 차단부
+  tank(X(1360), X(1660), 0, Z(550), 0.55, 'eq:mk_vi'); L3('mk_vi', '진공 차단부', V([1510, 480]), T(0, 1360, 1660, 495, 605, 0.55));
+  circ(X(1520), 0, Z(550), 0.32, 'x', 'eq:mk_fix', 18); ln(V([1524, 550]), V([1720, 550]), 'eq:mk_fix', 4); L3('mk_fix', '고정 전극', V([1580, 630]), T(0, 1516, 1524, 518, 582, 0.32));
+  MV = 'mk_rod'; ln(V(P.Pr), V([1480, 550]), 'eq:mk_rod', 4); circ(X(1480), 0, Z(550), 0.32, 'x', 'eq:mk_mov', 18); MV = null;
+  mvDef('mk_rod', st => st0(st).p, (k, p) => [p[0] + G.pose(k, 0, 0).dx * K, p[1], p[2]], 5);
+  MV = 'mk_rod'; L3('mk_mov', '가동 전극 · 로드', V([1440, 630]), T(0, 1476, 1484, 518, 582, 0.32)); MV = null;
+  CUR.dyn = st => { const m = st0(st), r = []; if (m.ci) r.push('mk_valve', 'mk_pipe', 'mk_cyl'); if (m.ti) r.push('mk_tcoil', 'mk_plg'); return r; };
+  CUR.note = '회로도 그림 2-58 화면의 MCBR1 · ACOCR을 누르면 같이 움직여요 (그 화면이 없으면 투입 → 유지 → Trip 차단을 되풀이)';
+  return Object.assign(CUR, { c: [9.2, 0, 5.2], d: 22, iso: [-0.35, 0.3] });
+}
+MODELS.mcb3d = ['MCB 조작 기구 (투입 · 차단)', buildMcb3d];
 
 /* ===================== 전차선로 설비 3D (도시철도 시스템 일반 7.2) ===================== */
 const ST = () => window.__S || {};

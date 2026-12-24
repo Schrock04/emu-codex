@@ -19,6 +19,8 @@ Object.assign(window.OVCTL, {
   ck42: { scene: 'ck42', label: '상황', def: 'dc', opts: [['dc', '직류 · Pan 하강 (처음)'], ['dcup', '직류 · Pan 상승'], ['dead', '직류 · 잠깐 단전'], ['ac', '교류 · Pan 하강'], ['acup', '교류 · Pan 상승'], ['mcbn2', 'M′① MCBN2 차단'], ['mcbn1', 'M′① MCBN1 차단']] },
   ck43: { scene: 'ck43', label: '상황', def: 'dc', opts: [['dc', '직류 · Pan 하강 (처음)'], ['dcup', '직류 · Pan 상승'], ['ac', '교류 · Pan 하강'], ['dead', '직류 · 잠깐 단전'], ['plpn', 'M′① PLPN 차단'], ['mcbn2', 'M′① MCBN2 차단'], ['rear', '후부 운전실']] },
   ck52: { scene: 'ck52', label: '투입', def: 'ok', opts: [['ok', 'AC · MCB 차단 (처음)'], ['on', 'AC · MCB 투입 완료'], ['dcok', 'DC · MCB 차단'], ['dcon', 'DC · MCB 투입 완료'], ['inrush', '투입 때 돌입전류 (MCBTR)'], ['gap', '교-교 절연 구간 통과']] },
+  ck58: { scene: 'ck58', label: '상황', def: 'off', opts: [['off', 'MCB 차단 (처음)'], ['close', '투입 (MCB-C 여자)'], ['hold', '투입 유지 (공기 배출)'], ['trip', '정상 차단 (MCB-T)'], ['acc', '사고 차단 (ACOCR)'], ['test', 'TEST SW (SqR2)'], ['cin', 'M차 CIN OFF (MCBOR)']] },
+  ck66: { scene: 'ck66', label: '상황', def: 'ok', opts: [['ok', '정상 (MCB 투입)'], ['acocr', 'ACOCR 여자'], ['inrush', '투입 돌입전류 (MCBTR)'], ['mcbor', 'M′ MCBOR 무여자'], ['mcborm', 'M차 MCBOR 무여자'], ['vcos', 'VCOS (COR2) 뒤 MCBOR'], ['arr', 'ArrOCR 여자'], ['mcbn1', 'MCBN1 차단'], ['dc', '직류 구간']] },
   ck52n: { scene: 'ck52', label: '정상 차단', def: '-', opts: [['os', 'MCBOS (교류)'], ['dcos', 'MCBOS (직류 · L1)'], ['pands', 'PanDS (109선)'], ['epan', 'EPanDS'], ['adsx', 'ADS 취급'], ['adan', 'ADAN 차단 → 복귀']] },
   ck52f: { scene: 'ck52', label: '고장 · 사고 차단', def: '-', opts: [['cat', '교류 전차선 단전'], ['dccat', '직류 전차선 단전'], ['panps', 'PanPS 동작'], ['mtar', 'MTAR 동작'], ['acocr', '사고: ACOCR 여자'], ['mcbor', '사고: MCBOR 무여자'], ['arr', '사고: ArrOCR 여자'], ['mcbn1', 'MCBN1 차단 (차단 불능)']] },
   cks44: { scene: 'cks44', label: '상황', def: 'ok', opts: [['ok', '정상 운전 (처음)'], ['start', '기동'], ['stop', '정지 (IVCN 차단)'], ['warn', '경고장'], ['warn2', '경고장 → 중고장'], ['heavy', '중고장 · RESET'], ['ivf', 'IVF 용손'], ['ext', '외부전원 (SSS)']] },
@@ -1131,6 +1133,315 @@ FIGS['52'] = {
     const lit = id => { const e = s.M.E.find(x => x.id === id); return e && s.cur.has(e); };
     const sec = s.cat === false ? `<tspan style="fill:${RED}">전차선 단전</tspan>` : s.sect === 'AC' ? 'AC 25,000V 구간' : 'DC 1,500V 구간';
     return `${sec} · ADS ${s.st.ADS} · MCBHR ${g('MCBHR', 'Set', 'Reset')} · MCBR1 ${g('MCBR1')} · MCBR2 ${g('MCBR2')} · MCB-C ${lit('MCBC') ? `<tspan style="fill:${YEL}">여자</tspan>` : '무여자'} · MCB-T ${lit('MCBT') ? `<tspan style="fill:${RED}">여자</tspan>` : '무여자'} · <tspan style="font-weight:700">MCB ${s.R.MCB.on ? `<tspan style="fill:${GRN}">투입</tspan>` : '<tspan style="fill:#ff8a5a">차단</tspan>'}${s.R.MCB.pend ? ' (동작 중)' : ''}</tspan>${s.sect === 'DC' ? ' · L1 ' + g('L1', '투입', '차단') : ''} · MCBTR ${g('MCBTR')}`;
+  },
+};
+
+/* =========================================================
+   그림 2-58 MCB-C 회로 + 그림 2-59 · 2-62 · 2-65 MCB 조작 기구 (투입 · 유지 · 차단)
+   기구 좌표는 window.MCBG 하나로 2D 그림과 3D(view3d 'mcb3d')가 같이 씀
+   ========================================================= */
+window.MCBG = (() => {
+  const Om = [900, 470], rad = d => d * Math.PI / 180;
+  const rot = (pt, deg, pv) => { const a = rad(deg), c = Math.cos(a), s = Math.sin(a), x = pt[0] - pv[0], y = pt[1] - pv[1]; return [pv[0] + x * c - y * s, pv[1] + x * s + y * c]; };
+  const P = { Om, Q: [970, 510], Pr: [890, 550], Sp: [960, 410], Ax: [850, 420], R0: [800, 640], SUP: [735, 760], L66: [1000, 720], HOOK: [1120, 820], TRIP: [1350, 850], AUX: [630, 395], ANC: [1250, 390] };
+  const pose = (p, c, t) => {
+    const am = -25 * p, r = pt => rot(pt, am, Om);
+    const Q = r(P.Q), Pr = r(P.Pr), Sp = r(P.Sp), Ax = r(P.Ax);
+    return { am, Q, Pr, Sp, Ax, R: [800 - 21 * p, 640 - 90 * p], dx: Pr[0] - P.Pr[0], cy: -90 * c, sup: -14 * t, l66: -15 * t, hook: -20 * t, trip: -22 * t, plg: 30 * t, aux: -35 + 70 * p };
+  };
+  // 3D가 사이트 상태 없이 열렸을 때 보여 줄 한 바퀴 (투입 → 유지 → Trip → 차단)
+  const demo = T => {
+    const u = T % 10; let p = 0, c = 0, t = 0, pr = 0, ci = 0, ti = 0;
+    if (u < 2.5) { ci = 1; pr = Math.min(5, u * 3); c = Math.min(1, Math.max(0, (pr - 1) / 3)); p = c; }
+    else if (u < 3.2) { ci = 1; pr = 5; c = 1; p = 1; }
+    else if (u < 5.2) { pr = Math.max(0, 5 - (u - 3.2) * 3); c = Math.min(1, Math.max(0, (pr - 1) / 3)); p = 1; }
+    else if (u < 5.6) { ti = 1; p = 1; t = (u - 5.2) / 0.4; }
+    else if (u < 6.0) { ti = 1; t = 1; p = 1 - (u - 5.6) / 0.4; }
+    else if (u < 6.8) { t = 1 - (u - 6.0) / 0.8; }
+    return { p, c, t, pr, ci, ti };
+  };
+  return { P, rot, pose, demo };
+})();
+const MK_STATE = s => s.mk;
+function mk58Step(s, dt) {
+  const k = s.mk; if (!k) return;
+  const eC = s.M.E.find(e => e.id === 'MCBC'), eT = s.M.E.find(e => e.id === 'MCBT');
+  k.ci = !!(eC && s.cur.has(eC)); k.ti = !!(eT && s.cur.has(eT));
+  k.v += ((k.ci ? 1 : 0) - k.v) * Math.min(1, dt * 6);
+  // 공급 · 배기: 여자면 5㎏/㎠까지, 무여자면 배기로 빠짐
+  k.pr += k.ci ? (5 - k.pr) * Math.min(1, dt * 0.9) : -k.pr * Math.min(1, dt * 1.0);
+  const cT = Math.max(0, Math.min(1, (k.pr - 1) / 3));
+  k.c += Math.sign(cT - k.c) * Math.min(Math.abs(cT - k.c), dt * 0.6);
+  if (!k.latch) {
+    if (k.p > k.c) k.p = Math.max(k.c, k.p - dt * (k.snap ? 3 : 0.6)); else k.p = k.c;
+    if (k.p >= 0.999 && !k.ti) { k.p = 1; k.latch = true; k.snap = false; s.R.MCB.on = true; logEv(s, 'MCB 투입 완료 — 롤러가 패드 플레이트 · 서포팅 레버 사이에 고정, 보조 스위치 a접점'); update(s); }
+  }
+  k.t += k.ti ? Math.min(1 - k.t, dt * 1.4) : -Math.min(k.t, dt * 0.8);
+  if (k.latch && k.t >= 0.85) { k.latch = false; k.snap = true; logEv(s, 'Hook · 66 · 서포팅 레버 반시계 회전 → 롤러가 아래로 → 신속 차단 스프링이 주 레버를 시계 방향으로'); }
+  if (!k.latch && s.R.MCB.on && k.p < 0.5) { s.R.MCB.on = false; logEv(s, 'MCB 차단 — 가동 전극 개방, 보조 스위치 a접점 열림 → Trip 코일 무여자'); update(s); }
+  if (k.snap && k.p <= k.c + 0.001 && k.t <= 0) k.snap = false;
+  // MCBR2: MCB 투입 보조 접점으로 여자 → 자기 유지 (그림 2-60)
+  if (s.R.MCB.on && !s.R.MCBR2.on && !k.r2t) k.r2t = s.T + 0.6;
+  if (k.r2t && s.T >= k.r2t) { k.r2t = 0; if (s.R.MCB.on && s.R.MCBR1.on) { s.R.MCBR2.on = true; logEv(s, 'MCBR2 여자 (MCB 투입 보조 접점) → 자기 유지 → MCBR2(b) 열림 → MCB-C 무여자'); update(s); } }
+}
+function mk58Paint(s) {
+  const k = s.mk, rt = s.root; if (!k || !rt) return;
+  const G = window.MCBG, P = G.P, q = G.pose(k.p, k.c, k.t), $ = id => rt.querySelector('#' + id);
+  const at = (id, a, v) => { const el = $(id); if (el) el.setAttribute(a, v); };
+  const f = n => n.toFixed(1);
+  at('mkMain', 'transform', `rotate(${f(q.am)} ${P.Om[0]} ${P.Om[1]})`);
+  at('mkRod', 'transform', `translate(${f(q.dx)} 0)`);
+  at('mkPis', 'transform', `translate(0 ${f(q.cy)})`);
+  at('mkSup', 'transform', `rotate(${f(q.sup)} ${P.SUP[0]} ${P.SUP[1]})`);
+  at('mk66', 'transform', `rotate(${f(q.l66)} ${P.L66[0]} ${P.L66[1]})`);
+  at('mkHook', 'transform', `rotate(${f(q.hook)} ${P.HOOK[0]} ${P.HOOK[1]})`);
+  at('mkTrip', 'transform', `rotate(${f(q.trip)} ${P.TRIP[0]} ${P.TRIP[1]})`);
+  at('mkPlg', 'transform', `translate(${f(q.plg)} 0)`);
+  at('mkAux', 'transform', `rotate(${f(q.aux)} ${P.AUX[0]} ${P.AUX[1]})`);
+  at('mkVal', 'transform', `translate(0 ${f(-26 * k.v)})`);
+  at('mkRol', 'cx', f(q.R[0])); at('mkRol', 'cy', f(q.R[1]));
+  at('mkL70', 'd', `M${f(q.R[0])} ${f(q.R[1])} L${f((q.R[0] + q.Q[0]) / 2 + 6)} ${f((q.R[1] + q.Q[1]) / 2 + 10)} L${f(q.Q[0])} ${f(q.Q[1])}`);
+  // 신속 차단 스프링 (주 레버 ↔ 고정점)
+  const zig = (a, b, n, w) => { const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy), ux = dx / L, uy = dy / L; let d = `M${f(a[0])} ${f(a[1])}`; for (let i = 1; i < n; i++) { const t = i / n, s2 = i % 2 ? w : -w; d += ` L${f(a[0] + dx * t - uy * s2)} ${f(a[1] + dy * t + ux * s2)}`; } return d + ` L${f(b[0])} ${f(b[1])}`; };
+  at('mkSpr', 'd', zig(q.Sp, P.ANC, 22, 13));
+  // 실린더 안 스프링 (피스톤 위 ~ 실린더 덮개)
+  const py = 905 + q.cy; at('mkCsp', 'd', zig([800, py - 2], [800, 800], 12, 26));
+  at('mkAir', 'y', f(py + 14)); at('mkAir', 'height', f(Math.max(0, 950 - py - 14)));
+  const op = Math.min(1, k.pr / 5);
+  ['mkAir', 'mkPipeY'].forEach(id => at(id, 'opacity', (0.15 + 0.85 * op).toFixed(2)));
+  at('mkAir', 'style', `fill:#ffd84a;display:${k.pr > 0.05 ? '' : 'none'}`); at('mkPipeY', 'style', `fill:none;stroke:#ffd84a;stroke-width:10;display:${k.pr > 0.05 ? '' : 'none'}`);
+  const fl = $('mkFlow'); if (fl) { const mv = k.ci && k.pr < 4.9 ? 1 : !k.ci && k.pr > 0.08 ? -1 : 0; k.fo = (k.fo || 0) - mv * 2.2; fl.style.strokeDashoffset = k.fo.toFixed(1); fl.style.display = mv ? '' : 'none'; }
+  const ex = $('mkExh'); if (ex) ex.style.display = !k.ci && k.pr > 0.08 ? '' : 'none';
+  const sp = $('mkSupA'); if (sp) sp.style.display = k.ci ? '' : 'none';
+  const pt = $('mkPr'); if (pt) pt.textContent = `제어 실린더 ${k.pr.toFixed(1)}㎏/㎠`;
+  const lk = (id, a, b, dash) => at(id, 'd', `M${f(a[0])} ${f(a[1])} L${f(b[0])} ${f(b[1])}`);
+  lk('mkLk1', G.rot([958, 650], q.l66, P.L66), G.rot([772, 630], q.sup, P.SUP));
+  lk('mkLk2', G.rot([1168, 846], q.hook, P.HOOK), G.rot([1340, 800], q.trip, P.TRIP));
+  lk('mkLk3', q.Ax, G.rot([690, 395], q.aux, P.AUX));
+  const cc = $('mkCoilC'); if (cc) cc.style.fill = k.ci ? 'rgba(255,207,90,.45)' : 'rgba(255,255,255,.04)';
+  const tc = $('mkCoilT'); if (tc) tc.style.fill = k.ti ? 'rgba(255,77,77,.5)' : 'rgba(255,255,255,.04)';
+  const gap = Math.max(0, 1516 - (1480 + q.dx) - 4);
+  const stx = $('mkSt'); if (stx) { const txt = k.ti && k.latch ? 'Trip 코일 여자 — 레버 회전 중' : !k.latch && k.p > 0.02 && k.snap ? '차단 중 — 신속 차단 스프링' : k.latch && k.ci ? '투입 완료 (MCB-C 여자 중)' : k.latch ? '투입 상태 유지' : k.p > 0.02 ? '투입 중 — 피스톤 상승' : 'MCB 차단'; stx.textContent = txt; stx.style.fill = k.ti ? RED : k.latch ? GRN : k.p > 0.02 ? YEL : '#ff8a5a'; }
+  const gt = $('mkGap'); if (gt) gt.textContent = gap < 0.5 ? '접촉 (투입)' : `틈 ${(gap / 3.6).toFixed(0)}㎜ (그림 비율)`;
+  const ax = $('mkAuxT'); if (ax) ax.textContent = k.p > 0.9 ? 'a접점 닫힘' : k.p < 0.1 ? 'b접점 닫힘' : 'a · b 모두 열림';
+  if (window.__S) window.__S.mcbM = { p: k.p, c: k.c, t: k.t, pr: k.pr, ci: k.ci ? 1 : 0, ti: k.ti ? 1 : 0, v: k.v, wall: performance.now() / 1000 };
+}
+function mk58Svg() {
+  const G = window.MCBG, P = G.P, BR = 'fill:#5a4418;stroke:#d8b25a;stroke-width:2', BR2 = 'fill:#3e2f10;stroke:#d8b25a;stroke-width:1.6', GR = 'fill:#20252a;stroke:#8a939b;stroke-width:2', LB = (x, y, t, a = 'middle', c = '#d6e4f0') => `<text x="${x}" y="${y}" class="tiny" style="fill:${c};font-size:15px" text-anchor="${a}">${t}</text>`;
+  const pin = (x, y) => `<circle cx="${x}" cy="${y}" r="6" style="fill:#0b0d0f;stroke:#d8b25a;stroke-width:1.6"/>`;
+  const rel = (pts, o) => pts.map(([x, y]) => `${o[0] + x},${o[1] + y}`).join(' ');
+  let h = '<g id="mkAll" style="pointer-events:none">';
+  // 전자밸브 MCB-C
+  h += `<rect x="90" y="430" width="240" height="210" rx="6" style="${GR}"/><rect id="mkCoilC" x="112" y="458" width="190" height="160" style="stroke:#b08cff;stroke-width:1.4"/><path d="M112 458 L207 618 M207 458 L112 618 M207 458 L302 618 M302 458 L207 618" style="stroke:#b08cff;stroke-width:1;opacity:.6"/><rect x="140" y="440" width="140" height="10" style="fill:#d6e4f0"/>`;
+  h += `<rect x="330" y="470" width="140" height="170" style="${GR}"/><g id="mkVal"><rect x="385" y="520" width="30" height="60" style="fill:#8a939b"/><rect x="372" y="580" width="56" height="12" style="fill:#c9d1d9"/></g>`;
+  h += `<path d="M400 470 V410" style="stroke:#8a939b;stroke-width:12;fill:none"/><path id="mkExh" d="M400 455 V400 M392 412 L400 398 L408 412" style="stroke:#ffd84a;stroke-width:2.5;fill:none;display:none"/>` + LB(400, 392, '배기');
+  h += `<path d="M440 640 V700 H170" style="stroke:#8a939b;stroke-width:12;fill:none"/><path d="M440 640 V700 H170" style="stroke:#ffd84a;stroke-width:6;fill:none;opacity:.9"/><path id="mkSupA" d="M200 700 H430 V650" style="stroke:#fff3b0;stroke-width:2.2;fill:none;stroke-dasharray:6 8;display:none"/>` + LB(175, 724, '제어 공기 공급 5㎏/㎠', 'start', '#ffd84a');
+  h += LB(210, 425, 'MCB-C (투입 전자밸브)', 'middle', '#ffcf5a');
+  // 공기관 → 제어 실린더
+  const pipe = 'M470 600 H620 V975 H800 V950';
+  h += `<path d="${pipe}" style="stroke:#8a939b;stroke-width:16;fill:none"/><path id="mkPipeY" d="${pipe}" style="fill:none;stroke:#ffd84a;stroke-width:10;display:none"/><path id="mkFlow" d="${pipe}" style="fill:none;stroke:#fff6c8;stroke-width:3;stroke-dasharray:6 12;display:none"/>` + LB(640, 640, '제어공기', 'start', '#ffd84a');
+  h += `<rect x="745" y="790" width="110" height="162" style="${GR}"/><rect id="mkAir" x="749" y="919" width="102" height="31" style="fill:#ffd84a;display:none"/><path id="mkCsp" d="" style="fill:none;stroke:#c9d1d9;stroke-width:2"/>`;
+  h += `<g id="mkPis"><rect x="751" y="905" width="98" height="14" style="fill:#c9d1d9"/><path d="M800 905 V650" style="stroke:#c9d1d9;stroke-width:9"/><rect x="782" y="644" width="36" height="8" style="fill:#c9d1d9"/></g>` + `<text id="mkPr" x="870" y="940" class="tiny" style="fill:#ffd84a;font-size:15px"></text>`;
+  // 서포팅 레버 · 패드 플레이트
+  h += `<g id="mkSup"><path d="M722 765 L748 765 L790 590 L792 560 L770 560 L760 600 Z" style="${BR}"/>${pin(P.SUP[0], P.SUP[1])}</g>` + LB(690, 700, '서포팅레버', 'end');
+  h += `<rect x="752" y="520" width="56" height="14" style="${BR2}"/>` + LB(735, 515, '패드 플레이트', 'end');
+  // 66레버 · Hook 레버 · Trip 레버 · Trip Coil
+  h += `<g id="mk66"><path d="M950 645 L968 640 L1068 790 L1050 800 Z" style="${BR}"/>${pin(P.L66[0], P.L66[1])}${pin(958, 650)}</g>` + LB(1075, 740, '66레버', 'start');
+  h += `<g id="mkHook"><path d="M1110 810 L1176 840 L1172 858 L1150 852 L1106 832 Z" style="${BR}"/>${pin(P.HOOK[0], P.HOOK[1])}</g>` + LB(1100, 868, 'Hook 레버', 'end');
+  h += `<g id="mkTrip"><path d="M1334 795 L1350 792 L1362 940 L1346 942 Z" style="${BR}"/>${pin(P.TRIP[0], P.TRIP[1])}</g>` + LB(1380, 850, 'Trip 레버', 'start');
+  h += `<rect x="1180" y="895" width="110" height="60" rx="4" style="${GR}"/><rect id="mkCoilT" x="1192" y="903" width="86" height="44" style="stroke:#ff8a8a;stroke-width:1.2"/><path d="M1192 903 L1278 947 M1278 903 L1192 947" style="stroke:#ff8a8a;stroke-width:1;opacity:.6"/><g id="mkPlg"><rect x="1230" y="918" width="105" height="14" style="fill:#c9d1d9"/></g>` + LB(1235, 888, 'Trip Coil (MCB-T)', 'middle', '#ff8a8a');
+  h += `<path id="mkLk1" d="" style="stroke:#d8b25a;stroke-width:4"/><path id="mkLk2" d="" style="stroke:#d8b25a;stroke-width:1.6;stroke-dasharray:5 4"/>`;
+  // 롤러 · 70레버
+  h += `<path id="mkL70" d="" style="fill:none;stroke:#d8b25a;stroke-width:16;stroke-linejoin:round"/><path d="" style="display:none"/><circle id="mkRol" r="12" cx="800" cy="640" style="fill:#0b0d0f;stroke:#ffe08a;stroke-width:3"/>` + LB(860, 640, '70레버 · 롤러', 'start');
+  // 주 레버
+  h += `<g id="mkMain"><polygon points="${rel([[-64, -60], [-40, -74], [72, -74], [84, -48], [86, 32], [72, 56], [4, 98], [-24, 94], [-34, 40], [-70, -30]], P.Om)}" style="${BR}"/>${pin(P.Om[0], P.Om[1])}${pin(P.Q[0], P.Q[1])}${pin(P.Pr[0], P.Pr[1])}${pin(P.Sp[0], P.Sp[1])}${pin(P.Ax[0], P.Ax[1])}<rect x="${P.Om[0] - 14}" y="${P.Om[1] - 52}" width="30" height="30" style="fill:#d6e4f0;opacity:.85"/></g>` + LB(1000, 470, '주 레버', 'start');
+  // 신속 차단 스프링 · 고정점
+  h += `<path id="mkSpr" d="" style="fill:none;stroke:#c9d1d9;stroke-width:2.4"/><path d="M${P.ANC[0]} ${P.ANC[1] - 30} V${P.ANC[1] + 30}" style="stroke:#8a939b;stroke-width:6"/>` + LB(1110, 362, '신속차단스프링');
+  // 보조 스위치
+  h += `<rect x="560" y="355" width="150" height="82" rx="4" style="${GR}"/><g id="mkAux"><path d="M${P.AUX[0]} ${P.AUX[1]} L692 ${P.AUX[1]}" style="stroke:#d8b25a;stroke-width:7;stroke-linecap:round"/>${pin(P.AUX[0], P.AUX[1])}</g>`;
+  h += `<rect x="686" y="350" width="16" height="10" style="fill:#5fd38d"/><rect x="686" y="430" width="16" height="10" style="fill:#5aa9ff"/>` + LB(720, 362, 'a', 'start', '#5fd38d') + LB(720, 442, 'b', 'start', '#5aa9ff') + LB(635, 345, '보조스위치') + `<text id="mkAuxT" x="635" y="460" class="tiny" style="fill:#d6e4f0;font-size:13px" text-anchor="middle"></text>`;
+  h += `<path id="mkLk3" d="" style="stroke:#d8b25a;stroke-width:3"/>`;
+  // 로드 · 진공 차단부 (가동 전극 ← 로드, 고정 전극)
+  h += `<rect x="1360" y="498" width="300" height="104" rx="10" style="fill:#14181c;stroke:#c9d1d9;stroke-width:2"/><path d="M1400 498 V602 M1620 498 V602" style="stroke:#3b4249;stroke-width:1.4"/>`;
+  h += `<g id="mkRod"><path d="M${P.Pr[0]} ${P.Pr[1]} H1480" style="stroke:#d8b25a;stroke-width:9"/><rect x="1476" y="520" width="8" height="60" style="fill:#ffcf5a"/>${pin(P.Pr[0], P.Pr[1])}</g>`;
+  h += `<rect x="1516" y="520" width="8" height="60" style="fill:#ffcf5a"/><path d="M1524 550 H1700" style="stroke:#c9d1d9;stroke-width:9"/>` + LB(1510, 488, '진공차단부') + LB(1450, 625, '가동 전극', 'middle', '#ffcf5a') + LB(1560, 625, '고정 전극', 'middle', '#ffcf5a') + LB(1250, 540, '로드', 'middle') + `<text id="mkGap" x="1510" y="650" class="tiny" style="fill:#d6e4f0;font-size:14px" text-anchor="middle"></text>`;
+  h += `<text id="mkSt" x="1510" y="700" class="lbl b" style="font-size:24px" text-anchor="middle">MCB 차단</text>`;
+  return h + '</g>';
+}
+FIGS['58'] = {
+  title: '[그림 2-58] MCB-C 회로 · [그림 2-59 · 2-62 · 2-65] MCB 조작 기구 (투입 · 유지 · 차단)', def: 'off', batV: 100, ads: 'AC', sect: 'AC', spd: 1.6, view: [1900, 1060],
+  relays: {
+    MCB: { nm: 'MCB', ext: 1, t1: '투입', t0: '차단' },
+    MCBR1: { nm: 'MCBR1', ext: 1, t1: '여자 (투입 조건 성립)', t0: '무여자' }, MCBR2: { nm: 'MCBR2', ext: 1, t1: '여자 (자기 유지)', t0: '무여자' },
+    ADCg: { nm: 'ADCg', ext: 1, hide: 1, t1: 'DC 측', t0: 'AC 측' }, DCVRTR: { nm: 'DCVRTR', ext: 1, hide: 1 },
+    MCBN1: { nm: 'MCBN1', ext: 1, def: 1, hide: 1, t1: '투입 (ON)', t0: '차단 (OFF)' },
+    SqR2: { nm: 'SqR2 (전체)', ext: 1, t1: '여자 (TEST SW 눌림)', t0: '무여자' },
+    K: { nm: 'K (M\u2032차)', ext: 1, hide: 1, t1: '투입', t0: '차단' }, Km: { nm: 'K (M차)', ext: 1, hide: 1, t1: '투입', t0: '차단' },
+    L1: { nm: 'L1 (M\u2032차)', ext: 1, hide: 1, t1: '투입', t0: '차단' }, L1M: { nm: 'L1 (M차)', ext: 1, hide: 1, t1: '투입', t0: '차단' },
+    MCBOR: { nm: 'MCBOR (M\u2032차)', ext: 1, def: 1, t1: '여자 (T.C.U 정상)', t0: '무여자 (CIN OFF · 고장)' }, MCBORm: { nm: 'MCBOR (M차)', ext: 1, def: 1, t1: '여자 (T.C.U 정상)', t0: '무여자 (CIN OFF · 고장)' },
+    COR2: { nm: 'COR2 (M\u2032차)', ext: 1, hide: 1, t1: '여자 (VCOS)', t0: '무여자' }, COR2m: { nm: 'COR2 (M차)', ext: 1, hide: 1, t1: '여자 (VCOS)', t0: '무여자' },
+    ACOCR: { nm: 'ACOCR', ext: 1, t1: '여자 (MT 1차 측 과전류)', t0: '무여자' },
+  },
+  sc: {
+    off: { n: 'MCB 차단 — MCBR1 무여자 (MCBCS 누르기 전)', ads: 'AC' },
+    close: { n: '투입 — MCBR1 여자 → MCB-C 여자 → 5㎏/㎠ 공기 → 피스톤 → 레버 → 가동 전극 접촉 (그림 2-59)', ads: 'AC', go: 'rel:MCBR1:1' },
+    hold: { n: '투입 상태 유지 — MCBR2(b)로 MCB-C 무여자, 공기 배출 (그림 2-62)', ads: 'AC', rel: { MCB: 1, MCBR1: 1, MCBR2: 1 } },
+    trip: { n: '정상 차단 — MCBOS → MCBR1 · 2 무여자 → MCBR1(b) → Trip Coil(MCB-T) 여자 (그림 2-65)', ads: 'AC', rel: { MCB: 1, MCBR1: 1, MCBR2: 1 }, go: 'os' },
+    acc: { n: '사고 차단 — ACOCR 여자 → Trip Coil(MCB-T) 직접 여자', ads: 'AC', rel: { MCB: 1, MCBR1: 1, MCBR2: 1 }, go: 'pulse:ACOCR:8' },
+    test: { n: 'TEST SW 눌림 (SqR2 여자) — MCBR1이 여자여도 MCB-C 여자 안 됨', ads: 'AC', rel: { SqR2: 1 }, go: 'rel:MCBR1:1' },
+    cin: { n: 'M차 CIN OFF (MCBOR 무여자) — 그 Unit MCB 투입 안 됨', ads: 'AC', rel: { MCBORm: 0 }, go: 'rel:MCBR1:1' },
+  },
+  init(s) {
+    s.R.MCBN1.on = !!s.st.MCBN1;
+    const on = s.R.MCB.on;
+    s.mk = { pr: 0, c: 0, p: on ? 1 : 0, latch: on, t: 0, v: 0, snap: false, ci: false, ti: false, r2t: 0 };
+  },
+  cmd(s, a, id, v) {
+    if (a === 'os') { s.R.MCBR1.on = false; s.R.MCBR2.on = false; logEv(s, 'MCBOS 취급 → 7선 무가압 → MCBR1 · MCBR2 무여자'); update(s); return true; }
+    if (a === 'pulse') { pulse52(s, id, +v || 8, 'MT 1차 측 과전류 (CT1 검지)', 1); return true; }
+    return false;
+  },
+  act(s, e, how) {
+    if (how !== 'down') return false;
+    if (e.click === 'ACOCR') { if (!s.R.ACOCR.on) pulse52(s, 'ACOCR', 8, 'MT 1차 측 과전류 (CT1 검지)', 1); return true; }
+    if (e.click === 'MCBR1') { const R = s.R.MCBR1; R.on = !R.on; if (!R.on) s.R.MCBR2.on = false; logEv(s, R.on ? 'MCBR1 여자 (MCBCS · 투입 조건 성립)' : 'MCBR1 무여자 (MCBOS 취급 — MCBR2도 무여자)'); update(s); return true; }
+    return false;
+  },
+  tick(s, dt) {
+    const on = !!s.st.MCBN1; if (s.R.MCBN1.on !== on) { s.R.MCBN1.on = on; update(s); }
+    mk58Step(s, dt);
+  },
+  rt(s) { mk58Paint(s); },
+  build(M) {
+    M.defc = COL['103'];
+    M.deco += tx(60, 40, '그림 2-58 AC 측 MCB-C 코일 여자 회로 (M\u2032 · M차)', 'lbl b', 'start') + tx(700, 1050, '그림 2-65 MCB 차단 회로 (M\u2032차)', 'tiny dim', 'start');
+    // ---- 그림 2-58 ----
+    M.src.push(nd(M, [40, 80]));
+    W(M, [40, 80], [90, 80], '7');
+    Cp(M, 'nfb', 'ADAN', [90, 80], [170, 80], { ln: '7', lab: 'ADAN', dk: 'ADAN' });
+    W(M, [170, 80], [210, 80], '7a'); Cp(M, 'mx', 'ADCgx1', [210, 80], [270, 80], { ln: '7a', rel: 'ADCg', nc: 'b', lab: 'ADCg', dk: 'ADCgx' }); W(M, [270, 80], [330, 80], 'mc');
+    W(M, [40, 130], [90, 130], '8'); Cp(M, 'nfb', 'ADDN', [90, 130], [170, 130], { ln: '8', lab: 'ADDN', dk: 'ADDN' });
+    W(M, [170, 130], [210, 130], '8a'); Cp(M, 'mx', 'ADCgx2', [210, 130], [270, 130], { ln: '8a', rel: 'ADCg', nc: 'a', lab: 'ADCg', dk: 'ADCgx', lp: [0, 36, 'middle'] }); W(M, [270, 130], [330, 130], 'mc');
+    W(M, [330, 80], [330, 130], 'mc'); W(M, [330, 130], [330, 220], 'mc');
+    M.deco += tx(44, 72, '7') + tx(44, 122, '8') + tx(700, 40, 'M\u2032', 'lbl b', 'middle');
+    const chain = (y, x0, ln, list, gap = 30) => { let x = x0; list.forEach(([id, rel, nc, lab, dk, o], i) => { if (i) { W(M, [x, y], [x + gap, y], ln); x += gap; } Cp(M, o && o.mx ? 'mx' : 'c', id, [x, y], [x + 60, y], Object.assign({ ln, rel, nc, lab, dk }, o || {})); x += 60; }); return x; };
+    // M차 [L1(C) → MCBOR(a) ∥ COR2 → SqR2(b) → K]
+    W(M, [330, 220], [360, 220], 'mc');
+    chain(220, 360, 'mc', [['L1CM', 'L1M', 'b', 'L1(C)', 'L1C', { mx: 1 }]]); W(M, [420, 220], [440, 220], 'mc');
+    Cp(M, 'c', 'MCBORaM', [440, 220], [500, 220], { ln: 'mc', rel: 'MCBORm', nc: 'a', lab: 'MCBOR', dk: 'MCBORa', click: 'MCBORm' });
+    W(M, [440, 220], [440, 262], 'mc'); Cp(M, 'c', 'COR2aM', [440, 262], [500, 262], { ln: 'mc', rel: 'COR2m', nc: 'a', lab: 'COR2', dk: 'COR2a', lp: [0, 30, 'middle'] }); W(M, [500, 262], [500, 220], 'mc');
+    W(M, [500, 220], [530, 220], 'mc'); const x1 = chain(220, 530, 'mc', [['SqR2bM', 'SqR2', 'b', 'SqR2', 'SqR2b', { click: 'SqR2' }], ['KxM', 'Km', 'b', 'K', 'Kx', { mx: 1 }]], 30);
+    W(M, [x1, 220], [720, 220], 'mc'); W(M, [720, 220], [720, 80], 'mc'); W(M, [720, 80], [750, 80], 'mc');
+    M.deco += `<rect x="345" y="180" width="365" height="108" style="fill:none;stroke:#8a939b;stroke-width:1;stroke-dasharray:14 4 2 4"/>` + tx(527, 300, 'M', 'lbl b', 'middle');
+    // M′ L1(C) → MCBOR(a) ∥ COR2 → SqR2(b) → K → MCBR1(a) → MCBR2(b) → MCBR2(b) → MCB-C
+    chain(80, 750, 'mc', [['L1Cx', 'L1', 'b', 'L1(C)', 'L1C', { mx: 1 }]]); W(M, [810, 80], [830, 80], 'mc');
+    Cp(M, 'c', 'MCBORa', [830, 80], [890, 80], { ln: 'mc', rel: 'MCBOR', nc: 'a', lab: 'MCBOR', dk: 'MCBORa', click: 'MCBOR' });
+    W(M, [830, 80], [830, 122], 'mc'); Cp(M, 'c', 'COR2a', [830, 122], [890, 122], { ln: 'mc', rel: 'COR2', nc: 'a', lab: 'COR2', dk: 'COR2a', lp: [0, 30, 'middle'] }); W(M, [890, 122], [890, 80], 'mc');
+    W(M, [890, 80], [920, 80], 'mc');
+    const x2 = chain(80, 920, 'mc', [['SqR2b', 'SqR2', 'b', 'SqR2', 'SqR2b', { click: 'SqR2' }], ['Kx', 'K', 'b', 'K', 'Kx', { mx: 1 }], ['MCBR1a', 'MCBR1', 'a', 'MCBR1', 'MCBR1c', { click: 'MCBR1' }], ['MCBR2b1', 'MCBR2', 'b', 'MCBR2', 'MCBR2c52'], ['MCBR2b2', 'MCBR2', 'b', 'MCBR2', 'MCBR2c52']], 30);
+    W(M, [x2, 80], [1500, 80], 'mc'); W(M, [1500, 80], [1500, 330], 'mc'); W(M, [1500, 330], [40, 330], 'mc', [], { nm: 'MCB-C 코일로' });
+    W(M, [40, 330], [40, 500], 'mc');
+    Cp(M, 'coil', 'MCBC', [40, 500], [40, 580], { ln: 'mc', rel: 'MCB', kr: 'C', lab: 'MCB-C', dk: 'MCBC', lp: [-14, 5, 'end'] });
+    W(M, [40, 580], [40, 640], '100'); GND(M, [40, 640]);
+    M.deco += `<path d="M52 540 H88" style="stroke:#b08cff;stroke-width:1.2;stroke-dasharray:3 3"/>`;
+    // ---- 그림 2-65 아래: 103 → MCBN1 → DCVRTR(b) → ADCg → MCBR1(b) ∥ ACOCR(a) → Trip Coil → MCB(투입) ----
+    M.src.push(nd(M, [40, 1010]));
+    W(M, [40, 1010], [80, 1010], '103'); Cp(M, 'nfb', 'MCBN1', [80, 1010], [160, 1010], { ln: '9', lab: 'MCBN1', click: 1, dk: 'MCBN1' });
+    W(M, [160, 1010], [200, 1010], '9'); chain(1010, 200, '9', [['DCVRTRb', 'DCVRTR', 'b', 'DCVRTR', 'DCVRTRb52']]); W(M, [260, 1010], [330, 1010], 't');
+    Cp(M, 'mx', 'ADCgxT', [330, 1010], [390, 1010], { ln: 't', rel: 'ADCg', nc: 'b', lab: 'ADCg', dk: 'ADCgx' }); W(M, [390, 1010], [440, 1010], 't');
+    W(M, [440, 1010], [480, 1010], 't'); chain(1010, 480, 't', [['MCBR1b', 'MCBR1', 'b', 'MCBR1', 'MCBR1c', { click: 'MCBR1' }]]); W(M, [540, 1010], [600, 1010], 't');
+    W(M, [440, 1010], [440, 962], 't'); W(M, [440, 962], [480, 962], 't'); chain(962, 480, 't', [['ACOCRa', 'ACOCR', 'a', 'ACOCR', 'ACOCRa', { click: 'ACOCR' }]]); W(M, [540, 962], [600, 962], 't'); W(M, [600, 962], [600, 1010], 't');
+    W(M, [600, 1010], [1150, 1010], 't', [], { nm: 'Trip 코일로' });
+    Cp(M, 'coil', 'MCBT', [1150, 1010], [1230, 1010], { ln: 't', rel: 'MCB', kr: 'O', lab: 'MCB-T', dk: 'MCBT', lp: [0, 30, 'middle'] }); W(M, [1230, 1010], [1300, 1010], 't');
+    Cp(M, 'mx', 'MCBaT', [1300, 1010], [1360, 1010], { ln: 't', rel: 'MCB', nc: 'a', lab: 'MCB(투입)', dk: 'MCBa52', lp: [0, 36, 'middle'] }); W(M, [1360, 1010], [1420, 1010], '100'); W(M, [1420, 1010], [1420, 1040], '100'); GND(M, [1420, 1040]);
+    M.deco += `<path d="M1190 990 V958" style="stroke:#ff8a8a;stroke-width:1.2;stroke-dasharray:3 3"/>` + tx(44, 1002, '103');
+    M.top += mk58Svg();
+    LNALL(M);
+    M.E.forEach(e => { if (e.k === 'w' && !e.nm) e.nm = { mc: 'MCB-C 회로', t: 'MCB 차단 회로 (9선 → Trip 코일)' }[e.ln]; });
+  },
+  meter(s) {
+    const k = s.mk || {}, g = (on, a, b, c) => on ? `<tspan style="fill:${c || GRN}">${a}</tspan>` : `<tspan style="fill:#8a939b">${b}</tspan>`;
+    return `MCBR1 ${g(s.R.MCBR1.on, '여자', '무여자')} · MCBR2 ${g(s.R.MCBR2.on, '여자', '무여자')} · MCB-C ${g(k.ci, '여자 (공급)', '무여자 (배기)', YEL)} · 제어 실린더 <tspan style="fill:${YEL}">${(k.pr || 0).toFixed(1)}㎏/㎠</tspan> · Trip Coil ${g(k.ti, '여자', '무여자', RED)} · <tspan style="font-weight:700">MCB ${s.R.MCB.on ? `<tspan style="fill:${GRN}">투입</tspan>` : '<tspan style="fill:#ff8a5a">차단</tspan>'}</tspan>`;
+  },
+};
+
+/* =========================================================
+   그림 2-66 AC구간 MCB 사고 차단 회로 (M′ · M차)
+   ========================================================= */
+FIGS['66'] = {
+  title: '[그림 2-66] AC구간 MCB 사고 차단 회로 (M\u2032 · M차)', def: 'ok', batV: 100, sect: 'AC', spd: 1.4,
+  relays: {
+    MCB: { nm: 'MCB', keep: 1, onDelay: 0.4, t1: '투입', t0: '차단' },
+    MCBTR: { nm: 'MCBTR', offDelay: 0.5 },
+    MCBR1: { nm: 'MCBR1', ext: 1, def: 1, t1: '여자', t0: '무여자' },
+    ADCg: { nm: 'ADCg', ext: 1, hide: 1, t1: 'DC 측', t0: 'AC 측' }, DCVRTR: { nm: 'DCVRTR', ext: 1, hide: 1 },
+    ACVR: { nm: 'ACVR', ext: 1, def: 1, hide: 1 }, ADAR: { nm: 'ADAR1', ext: 1, def: 1, hide: 1 },
+    MCBOR: { nm: 'MCBOR (M\u2032차)', ext: 1, def: 1, t1: '여자 (T.C.U 정상)', t0: '무여자 (MT 2차 측 · C/I 고장)' }, MCBORm: { nm: 'MCBOR (M차)', ext: 1, def: 1, t1: '여자 (T.C.U 정상)', t0: '무여자 (MT 2차 측 · C/I 고장)' },
+    COR2: { nm: 'COR2 (M\u2032차)', ext: 1, t1: '여자 (VCOS)', t0: '무여자' }, COR2m: { nm: 'COR2 (M차)', ext: 1, t1: '여자 (VCOS)', t0: '무여자' },
+    ACOCR: { nm: 'ACOCR', ext: 1, t1: '여자 (MT 1차 측 과전류)', t0: '무여자' }, ArrOCR: { nm: 'ArrOCR', ext: 1, t1: '여자 (DCArr 동작)', t0: '무여자' },
+  },
+  sc: {
+    ok: { n: '교류 구간 — MCB 투입, MCBOR 여자 (정상)', rel: { MCB: 1 } },
+    acocr: { n: 'ACOCR 여자 — MT 1차 측 과전류 (CT1 검지) → MCB-T 여자 → 사고 차단', rel: { MCB: 1 }, go: 'pulse:ACOCR:8' },
+    inrush: { n: 'MCB 투입 순간 돌입전류로 ACOCR이 잠깐 여자 → MCBTR(b)가 열려 있어 차단 안 됨', go: [[1.2, 'rel:MCB:1'], [1.3, 'pulse:ACOCR:0.5']] },
+    mcbor: { n: 'M\u2032차 MCBOR 무여자 — MT 2차 측 과부하 · 접지 · C/I 소손 → MCB-T 여자', rel: { MCB: 1 }, go: 'rel:MCBOR:0' },
+    mcborm: { n: 'M차 MCBOR 무여자 → M′차 MCB도 차단 (M차 COR2(b) · MCBOR(b))', rel: { MCB: 1 }, go: 'rel:MCBORm:0' },
+    vcos: { n: 'VCOS 취급 (COR2 여자) 뒤 MCBOR 무여자 → COR2(b)가 열려 차단 방지', rel: { MCB: 1, COR2: 1 }, go: 'rel:MCBOR:0' },
+    arr: { n: 'ArrOCR 여자 — DC 1,500V 회로에 AC 25,000V → DCArr 동작 → CT2 검지 → MCB-T', rel: { MCB: 1 }, go: 'pulse:ArrOCR:8' },
+    mcbn1: { n: 'MCBN1 차단 상태에서 ACOCR 여자 → MCB-T 전원 없음 → 차단 불능', rel: { MCB: 1 }, off: ['MCBN1'], go: 'pulse:ACOCR:3' },
+    dc: { n: '직류 구간 — DCVRTR(b) 열림 → 이 회로로는 차단 안 함 (DC는 L1 Trip)', sect: 'DC', rel: { MCB: 1, DCVRTR: 1, ADCg: 1, ACVR: 0, ADAR: 0 }, go: 'pulse:ACOCR:3' },
+  },
+  cmd(s, a, id, v) {
+    if (a === 'pulse') { const d = +v || 8, why = id === 'ACOCR' ? (d < 1 ? '투입 순간 돌입전류' : 'MT 1차 측 과전류 (CT1 검지)') : 'DCArr 동작 → 접지 전류 (CT2 검지)'; pulse52(s, id, d, why, d >= 2); return true; }
+    return false;
+  },
+  act(s, e, how) {
+    if (how !== 'down') return false;
+    if (e.click === 'ACOCR' || e.click === 'ArrOCR') { if (!s.R[e.click].on) pulse52(s, e.click, 8, e.click === 'ACOCR' ? 'MT 1차 측 과전류 (CT1 검지)' : 'DCArr 동작 → 접지 전류 (CT2 검지)', 1); return true; }
+    if (e.click === 'MCBin') { if (!s.R.MCB.on) { s.R.MCB.on = true; logEv(s, 'MCB 투입 (그림 2-52 투입 회로)'); update(s); } return true; }
+    return false;
+  },
+  build(M) {
+    M.defc = COL['103'];
+    M.deco += tx(700, 36, 'M\u2032', 'lbl b', 'middle');
+    M.src.push(nd(M, [40, 90]));
+    W(M, [40, 90], [80, 90], '103');
+    Cp(M, 'nfb', 'MCBN1', [80, 90], [160, 90], { ln: '9', lab: 'MCBN1', click: 1, dk: 'MCBN1' });
+    W(M, [160, 90], [190, 90], '9'); W(M, [190, 90], [220, 90], '9');
+    const ct = (id, x, y, rel, nc, lab, dk, ln, o = {}) => Cp(M, 'c', id, [x, y], [x + 60, y], Object.assign({ ln, rel, nc, lab, dk }, o));
+    ct('DCVRTRb', 220, 90, 'DCVRTR', 'b', 'DCVRTR', 'DCVRTRb52', '9'); W(M, [280, 90], [330, 90], 't');
+    W(M, [330, 90], [700, 90], 't'); ct('ArrOCRa', 700, 90, 'ArrOCR', 'a', 'ArrOCR', 'ArrOCRa', 't', { click: 'ArrOCR' }); W(M, [760, 90], [1100, 90], 't');
+    W(M, [330, 90], [330, 170], 't'); W(M, [330, 170], [360, 170], 't');
+    Cp(M, 'mx', 'ADCgx', [360, 170], [420, 170], { ln: 't', rel: 'ADCg', nc: 'b', lab: 'ADCg', dk: 'ADCgx' }); W(M, [420, 170], [470, 170], 't');
+    W(M, [470, 170], [700, 170], 't'); ct('MCBR1b', 700, 170, 'MCBR1', 'b', 'MCBR1', 'MCBR1c', 't', { click: 'MCBR1' }); W(M, [760, 170], [1100, 170], 't');
+    W(M, [470, 170], [470, 240], 't'); W(M, [470, 240], [560, 240], 't');
+    ct('ACOCRa', 560, 240, 'ACOCR', 'a', 'ACOCR', 'ACOCRa', 't', { click: 'ACOCR' }); W(M, [620, 240], [700, 240], 't'); ct('MCBTRb', 700, 240, 'MCBTR', 'b', 'MCBTR', 'MCBTRb', 't'); W(M, [760, 240], [1100, 240], 't');
+    W(M, [470, 240], [470, 310], 't'); W(M, [470, 310], [560, 310], 't');
+    ct('MCBORb', 560, 310, 'MCBOR', 'b', 'MCBOR', 'MCBORb', 't', { click: 'MCBOR' }); W(M, [620, 310], [700, 310], 't'); ct('COR2b', 700, 310, 'COR2', 'b', 'COR2', 'COR2b', 't', { click: 'COR2' }); W(M, [760, 310], [1100, 310], 't');
+    W(M, [470, 310], [470, 390], 't'); W(M, [470, 390], [560, 390], 't');
+    ct('COR2bM', 560, 390, 'COR2m', 'b', 'COR2', 'COR2b', 't', { click: 'COR2m' }); W(M, [620, 390], [700, 390], 't'); ct('MCBORbM', 700, 390, 'MCBORm', 'b', 'MCBOR', 'MCBORb', 't', { click: 'MCBORm' }); W(M, [760, 390], [1100, 390], 't');
+    M.deco += `<rect x="520" y="352" width="290" height="70" style="fill:none;stroke:#8a939b;stroke-width:1.1;stroke-dasharray:14 4 2 4"/>` + tx(528, 416, 'M', 'lbl b', 'start');
+    [90, 170, 240, 310, 390, 460].reduce((a, b) => { W(M, [1100, a], [1100, b], 't'); return b; });
+    Cp(M, 'd', 'Dd', [1100, 460], [1160, 460], { ln: 't', lab: 'Dd', dk: 'Dd' }); W(M, [1160, 460], [1200, 460], 'mt');
+    Cp(M, 'coil', 'MCBT', [1200, 460], [1280, 460], { ln: 'mt', rel: 'MCB', kr: 'O', lab: 'MCB-T', dk: 'MCBT' }); W(M, [1280, 460], [1320, 460], 'mt');
+    Cp(M, 'mx', 'MCBa1', [1320, 460], [1380, 460], { ln: 'mt', rel: 'MCB', nc: 'a', lab: 'MCB', dk: 'MCBa52', lp: [0, 36, 'middle'], click: 'MCBin' }); W(M, [1380, 460], [1430, 460], 'mt');
+    W(M, [1320, 460], [1320, 410], 'mt'); Cp(M, 'mx', 'MCBa2', [1320, 410], [1380, 410], { ln: 'mt', rel: 'MCB', nc: 'a', lab: 'MCB', dk: 'MCBa52', click: 'MCBin' }); W(M, [1380, 410], [1430, 410], 'mt'); W(M, [1430, 410], [1430, 460], 'mt');
+    W(M, [1430, 460], [1430, 510], '100'); GND(M, [1430, 510]);
+    // 계전기를 움직이는 것 (그림 밖 설명)
+    M.deco += tx(690, 82, 'DCArr → CT2 →', 'tiny dim', 'end') + tx(552, 232, 'CT1(MT 1차) →', 'tiny dim', 'end') + tx(552, 302, 'T.C.U →', 'tiny dim', 'end') + tx(166, 84, '9', 'tiny');
+    // MCBTR (그림 2-64): 9 → ACVR(b) → ADAR1(a) ∥ MCB(차단) → MCBTR
+    W(M, [190, 90], [190, 560], '9'); W(M, [190, 560], [190, 620], '9');
+    W(M, [190, 560], [240, 560], '9'); ct('ACVRb', 240, 560, 'ACVR', 'b', 'ACVR', 'ACVRb52', '9'); W(M, [300, 560], [340, 560], 'tr'); ct('ADAR1a', 340, 560, 'ADAR', 'a', 'ADAR1', 'ADARc', 'tr'); W(M, [400, 560], [460, 560], 'tr');
+    W(M, [190, 620], [240, 620], '9'); Cp(M, 'mx', 'MCBb', [240, 620], [300, 620], { ln: '9', rel: 'MCB', nc: 'b', lab: 'MCB', dk: 'MCBx', lp: [0, 36, 'middle'] }); W(M, [300, 620], [460, 620], 'tr'); W(M, [460, 620], [460, 560], 'tr');
+    W(M, [460, 560], [560, 560], 'tr'); Cp(M, 'coil', 'MCBTRk', [560, 560], [640, 560], { ln: 'tr', rel: 'MCBTR', lab: 'MCBTR', dk: 'MCBTR' }); W(M, [640, 560], [700, 560], '100'); W(M, [700, 560], [700, 600], '100'); GND(M, [700, 600]);
+    M.deco += tx(720, 556, 'Re – C로 0.5초 유지 (그림 2-64)', 'tiny dim', 'start');
+    LNALL(M);
+    M.E.forEach(e => { if (e.k === 'w' && !e.nm) e.nm = { t: '사고 차단 회로 (9선 쪽)', mt: 'MCB-T 코일 회로', tr: 'MCBTR 회로' }[e.ln]; });
+  },
+  meter(s) {
+    const g = (on, a, b, c) => on ? `<tspan style="fill:${c || GRN}">${a}</tspan>` : `<tspan style="fill:#8a939b">${b}</tspan>`;
+    const lit = id => { const e = s.M.E.find(x => x.id === id); return e && s.cur.has(e); };
+    return `${s.sect === 'AC' ? 'AC 25,000V 구간' : 'DC 1,500V 구간'} · MCBN1 ${s.st.MCBN1 ? '투입' : '<tspan style="fill:' + RED + '">차단</tspan>'} · ACOCR ${g(s.R.ACOCR.on, '여자', '무여자', RED)} · MCBOR ${g(s.R.MCBOR.on, '여자', '무여자')} / M차 ${g(s.R.MCBORm.on, '여자', '무여자')} · ArrOCR ${g(s.R.ArrOCR.on, '여자', '무여자', RED)} · MCBTR ${g(s.R.MCBTR.on, '여자', '무여자', YEL)} · MCB-T ${lit('MCBT') ? `<tspan style="fill:${RED}">여자</tspan>` : '무여자'} · <tspan style="font-weight:700">MCB ${s.R.MCB.on ? `<tspan style="fill:${GRN}">투입</tspan>` : '<tspan style="fill:#ff8a5a">차단</tspan>'}</tspan>`;
   },
 };
 
@@ -3931,7 +4242,7 @@ if (!document.getElementById('ckcss')) {
 }
 
 /* ---------- 장면 · 목차 ---------- */
-['22', '23', '24', '29', '33', '36', '41', '42', '43', '52', 's44', 's411', 'a36', 'a40', 'a41', 'a42', 'a45', 'a46', 'a46w', 'a47', 'a48', 'a49', 'a54', 'a57', 'a60'].forEach(fk => { SC['ck' + fk] = { cams: { full: [800, 380, 1600] }, sigx: S => V(S, 'ck' + fk), build: S => render(fk, V(S, 'ck' + fk)) }; });
+['22', '23', '24', '29', '33', '36', '41', '42', '43', '52', '58', '66', 's44', 's411', 'a36', 'a40', 'a41', 'a42', 'a45', 'a46', 'a46w', 'a47', 'a48', 'a49', 'a54', 'a57', 'a60'].forEach(fk => { SC['ck' + fk] = { cams: { full: [800, 380, 1600] }, sigx: S => V(S, 'ck' + fk), build: S => render(fk, V(S, 'ck' + fk)) }; });
 const SET = (fk, sk, c) => { const o = { ['ck' + fk]: sk }; Object.defineProperty(o, 'ckc', { enumerable: true, get: () => `${fk}:${sk}|${c}|${Math.random().toString(36).slice(2, 7)}` }); return o; };
 TABS.splice(TABS.findIndex(t => t.id === 'car') + 1, 0, { id: 'ckt', code: 'CKT', name: '회로도' });
 // ---- ATC (신호 탭, ATS 회로도 다음) ----
@@ -4251,6 +4562,33 @@ TOPICS.push(
       { at: [1200, 630], set: SET('52', 'inrush', 'reset'), cap: '<b>MCBTR</b>(주차단기 시한계전기): MCB 차단 중엔 MCB(차단 보조)로 여자. MCB를 투입하는 순간 돌입전류로 ACOCR이 잠깐 붙어도 <b>MCBTR이 0.5초 더 여자 → MCBTR(b) 열림</b> → 차단 안 돼요. 교-교 절연 구간 · 순간 단전 뒤 급전 때도 같아요 (ACVR(b) → ADAR1(a)).', dur: 12000, focus: [] },
       { at: [1200, 630], set: SET('52', 'mcbn1', 'reset'), cap: '<b>MCBN1 차단</b>: MCBN1(a)로 MCBR1은 무여자인데 MCB-T 전원(103 → MCBN1 → 9선)도 없어서 <b>MCB 차단 불능</b>. MCBOS를 눌러도 그대로예요. 직류 구간은 MCBN2 차단 → Pan 하강으로 부하를 끊어요 (그림 2-37).', dur: 11000, focus: [] },
       { at: [1200, 630], set: SET('52', 'on', 'reset'), cap: '정리: <b>MCB 투입 완료 = MCBR1 · MCBR2 여자, MCB-C 무여자</b>. 정상 차단은 MCBR1 · 2 둘 다 무여자 → 자동 재투입(ADAN · ADDN) 가능, 고장 · 사고 차단은 <b>MCBR2가 남아 재투입 막음</b> → MCBOS → MCBCS. 아래 버튼으로 상황을 골라 직접 해 보세요.', dur: 10000, focus: [] },
+    ] },
+  { id: 'ck58', tab: 'ckt', ic: 'MCB', name: 'MCB-C 회로 · 조작 기구 (그림 2-58 · 2-59 · 2-65)', scene: 'ck58', ctl: ['ov_ck58', 'ov_ckspd', 'ov_ckrst'], pins: [],
+    steps: [
+      { at: [1200, 630], set: SET('58', 'off', 'reset'), cap: '<b>그림 2-58 MCB-C 회로</b> (위): 7선 → ADAN → ADCg(AC 측) → <b>M차 [L1(C) → MCBOR(a) → SqR2(b) → K]</b> → M′ L1(C) → MCBOR(a) → SqR2(b) → K → <b>MCBR1(a) → MCBR2(b) → MCBR2(b)</b> → MCB-C → 접지. 아래는 MCB 조작 기구, 맨 아래는 MCB-T(Trip) 회로예요.', dur: 10000, focus: [] },
+      { at: [1200, 630], set: SET('58', 'off', 'none'), cap: '조건 ① M′ · M차 <b>CIN</b>이 ON → T.C.U의 <b>MCBOR 여자</b> ② 운전실 <b>TEST SW</b>가 안 눌림 → SqR2(b) 닫힘 ③ <b>L1 · K 차단 보조 접점</b> → 주회로가 안 만들어진 상태에서만 투입 ④ <b>MCBR1 여자 · MCBR2 무여자</b> (2.3.4.3 (4))', dur: 10000, focus: [] },
+      { at: [1200, 630], set: SET('58', 'close', 'reset'), cap: '<b>MCBR1 여자 → MCB-C 여자</b>: 전자밸브가 <b>배기 통로를 막고 공급 통로를 열어</b> 5㎏/㎠ 압축공기가 <b>제어 실린더</b>로 (노란색 = 공기, 실린더 압력 숫자를 보세요)', dur: 7000, focus: [] },
+      { at: [1200, 630], set: SET('58', 'close', 'none'), cap: '피스톤이 올라가며 <b>70레버</b>를 밀어 올리고, 롤러는 <b>서포팅 레버 면</b>을 따라 올라가요 → <b>주 레버 반시계</b> 회전 → <b>로드가 오른쪽</b>으로, <b>신속 차단 스프링은 늘어남</b>, 보조 스위치는 b → a 쪽으로 (그림 2-59 ①~③)', dur: 9000, focus: [] },
+      { at: [1200, 630], set: SET('58', 'close', 'none'), cap: '롤러가 <b>패드 플레이트</b>에 닿아 서포팅 레버 위와 패드 플레이트 사이에 <b>고정</b> → <b>가동 전극이 고정 전극에 접촉</b> = MCB 투입 완료, 보조 스위치 <b>a접점</b> (④ ⑤)', dur: 8000, focus: [] },
+      { at: [1200, 630], set: SET('58', 'close', 'none'), cap: '투입 보조 접점 → <b>MCBR2 여자 · 자기 유지</b> → MCBR2(b) 열림 → <b>MCB-C 무여자</b> → 공기는 <b>배기 통로</b>로 빠지고 피스톤은 스프링으로 내려가요. 70레버가 고정돼 있어 <b>MCB는 투입 상태 유지</b> (그림 2-62). 공기를 빼 두는 건 차단을 빠르게 하려는 것.', dur: 11000, focus: [] },
+      { at: [1200, 630], set: SET('58', 'trip', 'reset'), cap: '<b>정상 차단</b>: MCBOS → MCBR1 · 2 무여자 → 103 → MCBN1 → DCVRTR(b) → ADCg → <b>MCBR1(b)</b> → <b>Trip Coil(MCB-T)</b> → MCB(투입) → 접지 → Trip 로드가 오른쪽으로 (그림 2-65 ①)', dur: 8000, focus: [] },
+      { at: [1200, 630], set: SET('58', 'trip', 'none'), cap: '<b>Trip 레버 · Hook 레버</b> 반시계 → <b>66레버 · 서포팅 레버</b> 반시계 → 70레버와 롤러가 아래로 빠짐 → <b>신속 차단 스프링</b>이 되돌아가며 <b>주 레버 시계</b> 방향 → 로드 왼쪽 → <b>가동 전극 개방</b> (② ③)', dur: 9000, focus: [] },
+      { at: [1200, 630], set: SET('58', 'trip', 'none'), cap: '보조 스위치 <b>a접점이 열려 Trip 코일 무여자</b>(MCB-T 회로의 MCB(투입) 접점) → 레버들이 복귀하고 <b>b접점</b>과 접촉, 차단 상태 유지 (④ ⑤)', dur: 8000, focus: [] },
+      { at: [1200, 630], set: SET('58', 'acc', 'reset'), cap: '<b>사고 차단</b>: ACOCR(MT 1차 측 과전류) 등은 MCBR1과 상관없이 <b>MCB-T를 직접 여자</b> → 같은 기구로 차단. MCBR2는 여자 그대로라 원인이 없어져도 <b>저절로 재투입 안 됨</b>.', dur: 9000, focus: [] },
+      { at: [1200, 630], set: SET('58', 'off', 'reset'), cap: '직접 해 보세요: <b>MCBR1</b> 접점(위 · 아래 아무거나)을 누르면 투입 / 차단, <b>ACOCR</b>은 사고 차단, <b>SqR2 · MCBOR</b>는 투입 막힘. 아래 <b>흐름 속도 0.25배</b>로 느리게, 오른쪽 위 <b>3D로 돌려보기</b>로 기구를 돌려 볼 수 있어요 (같이 움직여요).', dur: 10000, focus: [] },
+    ] },
+  { id: 'ck66', tab: 'ckt', ic: 'OCR', name: 'AC구간 MCB 사고 차단 회로 (그림 2-66)', scene: 'ck66', ctl: ['ov_ck66', 'ov_ckspd', 'ov_ckrst'], pins: [], no3d: true,
+    steps: [
+      { at: [1200, 630], set: SET('66', 'ok', 'reset'), cap: '<b>사고 차단</b> (2.3.4.4 (3)): AC 구간에서 <b>ACOCR 여자 · MCBOR 무여자 · ArrOCR 여자</b>가 되면 MCBR1과 상관없이 <b>MCB-T를 직접 여자</b>시켜 MCB를 차단해요. 전원은 103 → <b>MCBN1 → 9선 → DCVRTR(b)</b>.', dur: 9000, focus: [] },
+      { at: [1200, 630], set: SET('66', 'acocr', 'reset'), cap: '<b>ACOCR</b>(교류과전류 계전기): <b>CT1</b>이 MT 1차 측 과전류를 검지 → 103 → MCBN1 → DCVRTR(b) → ADCg(AC) → <b>ACOCR(a) → MCBTR(b)</b> → Dd → MCB-T → MCB(투입) → 접지 → MCB 차단', dur: 9000, focus: [] },
+      { at: [1200, 630], set: SET('66', 'inrush', 'reset'), cap: '<b>MCBTR</b>(주차단기 시한계전기): MCB를 투입할 때 · 교-교 절연 구간 · 순간 단전 뒤 급전될 때 <b>돌입전류</b>로 ACOCR이 동작해도, MCBTR이 <b>0.5초</b> 여자 상태를 유지해 <b>MCBTR(b)가 열려</b> 있어서 차단 안 돼요.', dur: 10000, focus: [] },
+      { at: [1200, 630], set: SET('66', 'mcbor', 'reset'), cap: '<b>MCBOR</b>(주차단기 차단계전기): M′ · M차 <b>T.C.U</b>에서 항상 여자. MT 2차 측 과부하 · 2차 측 접지 · C/I 전력변환소자 소손이면 <b>무여자</b> → <b>MCBOR(b) → COR2(b)</b> → MCB-T → 차단', dur: 9000, focus: [] },
+      { at: [1200, 630], set: SET('66', 'mcborm', 'reset'), cap: '<b>M차</b> MCBOR이 무여자돼도 M차 [COR2(b) → MCBOR(b)]로 <b>M′차 MCB-T</b>가 여자 → 그 Unit MCB 차단 (M차는 Pan · MCB가 없어 M′차 MCB로 끊어요)', dur: 9000, focus: [] },
+      { at: [1200, 630], set: SET('66', 'vcos', 'reset'), cap: 'MCBOR 무여자와 함께 <b>CIFR</b> 여자 → 고장 복귀가 안 되면 <b>VCOS</b> 취급 → <b>COR1 · 2 여자</b> → <b>COR2(b)가 열려 MCB 차단 방지</b>, 고장 C/I 개방 · 고장 표시등 소등 · MCB 투입 가능', dur: 10000, focus: [] },
+      { at: [1200, 630], set: SET('66', 'arr', 'reset'), cap: '<b>ArrOCR</b>(피뢰기과전류 계전기): DC 1,500V 회로에 AC 25,000V가 들어오면 <b>DCArr</b>이 접지 회로를 만들고 <b>CT2</b>가 검지 → 103 → MCBN1 → DCVRTR(b) → <b>ArrOCR(a)</b> → MCB-T (ADCg를 거치지 않아요). 변전소도 급전 차단기 · HSCB가 끊겨 전차선 단전 → 그 차는 완전 부동 취급 · 연장 급전', dur: 11000, focus: [] },
+      { at: [1200, 630], set: SET('66', 'mcbn1', 'reset'), cap: '<b>MCBN1이 차단</b>되어 있으면 사고가 나도 MCB-T에 전원이 없어 <b>MCB 차단 불능</b>이에요.', dur: 8000, focus: [] },
+      { at: [1200, 630], set: SET('66', 'dc', 'reset'), cap: '<b>직류 구간</b>은 DCVRTR 여자 → <b>DCVRTR(b)</b>가 열려 이 회로는 동작하지 않아요. DC 구간은 MCB가 사고 전류를 끊지 못하고 <b>L1 Trip</b>으로 차단해요.', dur: 9000, focus: [] },
+      { at: [1200, 630], set: SET('66', 'ok', 'reset'), cap: '직접 해 보세요: <b>ACOCR · ArrOCR</b>을 누르면 사고, <b>MCBOR</b>(M′ · M차)을 누르면 무여자, <b>COR2</b>는 VCOS, <b>MCBN1</b>은 NFB, <b>MCB</b> 보조 접점을 누르면 다시 투입. 사고 차단 뒤 실제 재투입은 MCBOS → MCBCS (그림 2-52).', dur: 10000, focus: [] },
     ] },
   { id: 'cks44', tab: 'ckt', ic: 'SIV', name: 'SIV 주 회로도 (그림 4-4)', scene: 'cks44', ctl: ['ov_cks44', 'ov_ckigbt', 'ov_ckspd', 'ov_ckrst'], pins: [], no3d: true,
     steps: [
