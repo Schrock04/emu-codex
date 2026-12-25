@@ -2,7 +2,31 @@
    문제 · 시험 설정은 js/cbt_data.js (CBT_EXAM, CBT_QUESTIONS) */
 (() => {
   const E = window.CBT_EXAM, SUB = E.subjects;
-  const Q = (window.CBT_QUESTIONS || []).map((q, i) => ({ ...q, i })).sort((a, b) => a.s - b.s || a.i - b.i);
+  // ---------- 출제: 문제은행(CBT_BANK)에서 장별 배치(E.plan)대로 무작위로 뽑음 ----------
+  const rnd = n => Math.floor(Math.random() * n);
+  const shuf = a => { for (let i = a.length - 1; i > 0; i--) { const j = rnd(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  function counts4(plan, total) { // 장마다 [최소, 최대] 안에서 합이 total이 되게 무작위로 나눔
+    const n = plan.map(p => p[1]); let left = total - n.reduce((a, b) => a + b, 0), guard = 9999;
+    while (left > 0 && guard--) { const i = rnd(plan.length); if (n[i] < plan[i][2]) { n[i]++; left--; } }
+    return n;
+  }
+  function draw() {
+    const B = window.CBT_BANK || [], out = [];
+    if (!B.length || !E.plan) return (window.CBT_QUESTIONS || []).map((q, i) => ({ ...q, i }));
+    E.plan.forEach((pl, s) => {
+      const n = counts4(pl.ch, pl.total);
+      pl.ch.forEach(([c], j) => {
+        const pool = shuf(B.filter(q => q.c === c)), got = pool.slice(0, n[j]);
+        got.forEach(q => out.push({ ...q, s, i: out.length }));
+      });
+    });
+    return out.map(q => { // 보기 순서 섞기 (fix: 순서 고정 문제)
+      if (q.fix) return q;
+      const idx = shuf(q.o.map((_, j) => j));
+      return { ...q, o: idx.map(j => q.o[j]), a: idx.indexOf(q.a - 1) + 1 };
+    });
+  }
+  const Q = draw().sort((a, b) => a.s - b.s || a.i - b.i);
   Q.forEach((q, k) => { q.no = k + 1; });
   const N = Q.length, $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
   const pad = n => String(n).padStart(2, '0'), CN = ['①', '②', '③', '④', '⑤'];
@@ -23,10 +47,11 @@
   document.title = `CBT 풀어보기 // ${E.title}`;
   $('#seat').textContent = E.seat; $('#ttl').textContent = E.title;
   $('#eno').textContent = E.examNo; $('#enm').textContent = E.name;
-  $('#lim').textContent = `${E.minutes}분`;
+  $('#lim').textContent = E.minutes ? `${E.minutes}분` : '없음';
   document.body.classList.add('m-exam');
 
   // ---------- 문제 영역 ----------
+  const TAGRE = /^\[(킬러|개념 비틀기|용어 바꾸기|용어 비틀기)\]\s*/; // 문제 유형 표시는 풀 때 숨기고 다시 보기에서만
   function qHtml(q) {
     const k = q.no - 1, a = S.ans[k], rv = S.mode === 'rv';
     const opts = q.o.map((t, j) => {
@@ -34,8 +59,8 @@
       return `<div class="opt" data-q="${k}" data-o="${n}"><span class="${cls}">${sel && !rv ? '' : CN[j].replace(/[①-⑤]/, String(n))}</span><span>${t}</span></div>`;
     }).join('');
     const tag = rv ? `<div class="rvtag ${a === q.a ? 'o' : 'x'}">${a === q.a ? '정답' : a ? `오답 · 정답 ${CN[q.a - 1]}` : `안 푼 문제 · 정답 ${CN[q.a - 1]}`}</div>`
-      + `<div class="expl${q.e ? '' : ' empty'}"><div class="eh"><b>풀이</b>${q.src ? `<span class="esrc">출처 : ${q.src}</span>` : ''}</div><div class="eb">${q.e || '풀이 준비 중이에요.'}</div></div>` : '';
-    return `<div class="q" id="q${k}"><button class="cb ${S.chk[k] ? 'on' : ''}" data-ck="${k}" title="체크 문제"></button><span class="qn">${pad(q.no)}.</span><span class="qt">${q.q}</span>${q.img ? `<img class="qimg" src="${q.img}" alt="">` : ''}<div class="opts">${opts}</div>${tag}</div>`;
+      + `<div class="expl${q.e ? '' : ' empty'}"><div class="eh"><b>풀이</b>${(q.q.match(TAGRE) || [])[1] ? `<span class="qtag">${q.q.match(TAGRE)[1]}</span>` : ''}${q.src ? `<span class="esrc">출처 : ${q.src}</span>` : ''}</div><div class="eb">${q.e || '풀이 준비 중이에요.'}</div></div>` : '';
+    return `<div class="q" id="q${k}"><button class="cb ${S.chk[k] ? 'on' : ''}" data-ck="${k}" title="체크 문제"></button><span class="qn">${pad(q.no)}.</span><span class="qt">${q.q.replace(TAGRE, '')}</span>${q.t ? `<div class="qtbl">${q.t}</div>` : ''}${q.img ? `<div class="qimgw"><img class="qimg" src="${q.img}" alt="">${(q.hole || []).map(([x, y, w, h, l]) => `<span class="hole" style="left:${x}%;top:${y}%;width:${w}%;height:${h}%">${l || '?'}</span>`).join('')}</div>` : ''}<div class="opts">${opts}</div>${tag}</div>`;
   }
   function renderQ() {
     const p = PAGES[S.page] || [], qa = $('#qarea');
@@ -116,19 +141,26 @@
 
   // ---------- 남은 시간 ----------
   const fmt = s => `${Math.floor(s / 60)}:${pad(s % 60)}`;
+  const SW = !E.minutes; // 제한 시간이 없으면 스톱워치 (걸린 시간)
+  S.used = 0;
+  const fmtH = s => s >= 3600 ? `${Math.floor(s / 3600)}:${pad(Math.floor(s / 60) % 60)}:${pad(s % 60)}` : fmt(s);
   function tick() {
     if (S.mode === 'result' || S.mode === 'rv') return;
+    if (!$('#lock').hidden) return; // 화면 잠금 중에는 멈춤
+    S.used++;
+    if (SW) { $('#left').textContent = fmtH(S.used); return; }
     S.left = Math.max(0, S.left - 1);
     $('#left').textContent = fmt(S.left); $('#left').classList.toggle('warn', S.left <= 600);
     if (S.left === 0) { finish(true); }
   }
-  $('#left').textContent = fmt(S.left); $('#left').classList.toggle('warn', S.left <= 600);
+  if (SW) { $('#left').textContent = '0:00'; const sm = document.querySelector('.lim small'); if (sm) sm.textContent = '제한 시간 없음'; $('#lim').textContent = '걸린 시간'; const lt = document.querySelector('.left'); if (lt) lt.title = '걸린 시간'; }
+  else { $('#left').textContent = fmt(S.left); $('#left').classList.toggle('warn', S.left <= 600); }
   const TIMER = setInterval(tick, 1000);
 
   // ---------- 답안 제출 → 확인 화면 ----------
   function info() {
     const used = E.minutes * 60 - S.left, lm = Math.floor(S.left / 60);
-    $('#itbl').innerHTML = [['시험명', E.title], ['시험일자', E.date || today], ['부', E.part], ['응시종목', E.kind], ['수험번호', E.examNo], ['수험자명', E.name], ['남은시간', `${lm}:${pad(S.left % 60)}`]]
+    $('#itbl').innerHTML = [['시험명', E.title], ['시험일자', E.date || today], ['부', E.part], ['응시종목', E.kind], ['수험번호', E.examNo], ['수험자명', E.name], SW ? ['걸린시간', fmtH(S.used)] : ['남은시간', `${lm}:${pad(S.left % 60)}`]]
       .map(([a, b]) => `<tr><th>${a}</th><td>${b}</td></tr>`).join('');
     return used;
   }
@@ -168,13 +200,13 @@
     const avg = rows.length ? Math.round(rows.reduce((a, r) => a + r.sc, 0) / rows.length * 10) / 10 : 0;
     const pass = avg >= P.avg && !rows.some(r => r.cut);
     $('#r-h').textContent = (timeout ? '시험 시간이 끝나 답안이 자동 제출되었습니다. ' : '') + (pass ? '합격을 축하드립니다.' : '아쉽지만 불합격입니다.');
-    $('#r-t').innerHTML = `<tr><th>수험자 이름</th><td>${E.name}</td></tr><tr><th>응시종목</th><td>${E.kind}</td></tr><tr><th>득점</th><td class="big">${avg}</td></tr><tr><th>가채점결과</th><td class="big ${pass ? '' : 'fail'}">${pass ? '합격' : '불합격'}</td></tr>`;
+    $('#r-t').innerHTML = `<tr><th>수험자 이름</th><td>${E.name}</td></tr><tr><th>응시종목</th><td>${E.kind}</td></tr><tr><th>득점</th><td class="big">${avg}</td></tr>${SW ? `<tr><th>걸린 시간</th><td>${fmtH(S.used)}</td></tr>` : ''}<tr><th>가채점결과</th><td class="big ${pass ? '' : 'fail'}">${pass ? '합격' : '불합격'}</td></tr>`;
     $('#r-t2').innerHTML = `<tr><th>세부과목명</th><th>득점</th><th>맞힌 문제</th><th>비고</th></tr>` + rows.map(r => `<tr><td>${r.t}</td><td>${r.sc}</td><td>${r.ok} / ${r.n}</td><td class="${r.cut ? 'fail' : ''}">${r.cut ? `과락 (${r.min}점 미만)` : '-'}</td></tr>`).join('');
     $('#exam').hidden = true; $('#review').hidden = true; $('#result').hidden = false; document.body.classList.remove('m-exam');
   }
   $('#b-rv').onclick = () => {
     S.mode = 'rv'; $('#result').hidden = true; $('#exam').hidden = false; document.body.classList.add('m-exam');
-    $('#left').textContent = '종료'; $('#left').classList.remove('warn');
+    $('#left').textContent = SW ? fmtH(S.used) : '종료'; $('#left').classList.remove('warn');
     $('#b-sub').innerHTML = '결과 보기 <i class="arr"></i>'; S.page = 0; render();
   };
   $('#b-done').onclick = () => { window.close(); setTimeout(() => { location.href = 'index.html'; }, 300); };

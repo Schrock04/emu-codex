@@ -205,3 +205,14 @@ body.m-exam .hd { margin-right: var(--side); }
 
 /* 글자 크게 */
 body.fs1 { --qfs: 22px; }
+
+/* 표 · 그림 빈칸 문제 */
+.qtbl { grid-column: 3; margin: 8px 0 2px; overflow-x: auto; }
+.qtbl table { border-collapse: collapse; font-size: .92em; }
+.qtbl th, .qtbl td { border: 1px solid #9aa; padding: 4px 8px; text-align: center; }
+.qtbl th { background: #eef3f6; }
+.qtbl .bl { display: inline-block; min-width: 2.2em; border-bottom: 2px solid #c33; color: #c33; font-weight: 700; }
+.qimgw { grid-column: 3; position: relative; display: inline-block; max-width: 100%; margin: 8px 0 2px; justify-self: start; }
+.qimgw .qimg { display: block; margin: 0; }
+.hole { position: absolute; background: #fff; border: 2px solid #c33; color: #c33; font-weight: 700; display: flex; align-items: center; justify-content: center; font-size: 13px; }
+.qtag { margin-left: 8px; padding: 1px 7px; border-radius: 9px; background: #fde7d9; color: #b4471a; font-size: 11px; font-weight: 700; }
