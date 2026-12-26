@@ -3703,10 +3703,16 @@ function syncSyms(s) {
   if (!s.root) return;
   if (s.symEl) s.symEl.innerHTML = s.M.E.map(e => e.k === 'w' ? '' : `<g data-y="${e.i}">${symbol(s, e)}</g>`).join('');
   if (s.chipEl) {
-    let x = 20, h = '';
+    // 계전기 · 스위치 상태 칩: 한 줄에 다 안 들어가면 여러 줄로 감싸고, 그래도 넘치면 작게 줄여 화면 안(760 높이)에 다 보이게
     const tw = t => [...t].reduce((a, ch) => a + (/[\u3131-\uD79D]/.test(ch) ? 12.5 : 7.6), 0);
-    Object.values(s.R).filter(R => !R.hide).forEach(R => { const t = `${R.nm} · ${rTxt(R)}`, w = Math.round(tw(t)) + 30; h += `<g transform="translate(${x} 0)"><rect width="${w}" height="26" rx="13" style="fill:${R.on ? 'rgba(95,211,141,.14)' : 'rgba(255,255,255,.03)'};stroke:${R.on ? GRN : '#3a3f45'}"/><text x="14" y="18" class="tiny" style="fill:${R.on ? GRN : '#8a939b'}">${t}</text></g>`; x += w + 10; });
-    if (s.log.length) h += `<text x="${Math.max(x + 10, 760)}" y="18" class="tiny" style="fill:#ffcf5a">▶ ${s.log.slice(0, 3).join('  ◂ ')}</text>`;
+    const it = Object.values(s.R).filter(R => !R.hide).map(R => { const t = `${R.nm} · ${rTxt(R)}`, w = Math.round(tw(t)) + 30; return { w, g: x => `<g transform="translate(${x} 0)"><rect width="${w}" height="26" rx="13" style="fill:${R.on ? 'rgba(95,211,141,.14)' : 'rgba(255,255,255,.03)'};stroke:${R.on ? GRN : '#3a3f45'}"/><text x="14" y="18" class="tiny" style="fill:${R.on ? GRN : '#8a939b'}">${t}</text></g>` }; });
+    if (s.log.length) { const t = `▶ ${s.log.slice(0, 3).join('  ◂ ')}`; it.push({ w: Math.round(tw(t)) + 10, g: x => `<text x="${x + 4}" y="18" class="tiny" style="fill:#ffcf5a">${t}</text>` }); }
+    const pack = mw => { const rows = [[]]; let x = 0; it.forEach(o => { if (x && x + o.w > mw) { rows.push([]); x = 0; } rows[rows.length - 1].push([x, o]); x += o.w + 10; }); return rows; };
+    let k = 1, rows = pack(1560);
+    for (const kk of [1, 0.92, 0.84, 0.76, 0.68, 0.6, 0.52, 0.45]) { k = kk; rows = pack(1560 / kk); if ((rows.length * 30 - 4) * kk <= 44) break; }
+    let h = `<g transform="translate(20 ${rows.length * 30 * k > 34 ? 712 : 714}) scale(${k})">`;
+    rows.forEach((r, i) => { h += `<g transform="translate(0 ${i * 30})">${r.map(([x, o]) => o.g(x)).join('')}</g>`; });
+    h += '</g>';
     s.chipEl.innerHTML = h;
   }
   if (s.meterEl && s.F.meter) s.meterEl.innerHTML = s.F.meter(s);
@@ -3745,7 +3751,7 @@ function render(fk, sk) {
   });
   if (F.view) h += '</g>';
   h += `<text id="ckmeter" x="20" y="700" class="tiny"></text>`;
-  h += `<g id="ckchips" transform="translate(0 714)"></g>`;
+  h += `<g id="ckchips"></g>`;
   return h + '</g>';
 }
 
