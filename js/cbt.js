@@ -10,13 +10,29 @@
     while (left > 0 && guard--) { const i = rnd(plan.length); if (n[i] < plan[i][2]) { n[i]++; left--; } }
     return n;
   }
+  // ---------- 비슷한 문제 거르기: 숫자만 바꾼 문제 · 같은 내용을 묻는 문제가 한 시험에 같이 나오지 않게 ----------
+  const TAG0 = /^\[[^\]]+\]\s*/;
+  const BOIL = /다음\s*(표|중)?|에\s*대한\s*설명으로|을\s*구하는\s*식은|를\s*구하는\s*식은|의\s*역할은|의\s*정의로|으로|로|(맞는|옳은|틀린|바른|아닌|해당하지\s*않는|해당하는)\s*것은|바르게\s*나타낸\s*것은|기준은|무엇인가|얼마인가|약/g;
+  const normQ = s => s.replace(TAG0, '').replace(/<[^>]+>/g, '').replace(BOIL, '').replace(/[0-9.,·:~%()\[\]“”"'?？!\s\-㉠㉡㉢]/g, '');
+  const normO = s => String(s).replace(/<[^>]+>/g, '').replace(/[\s·.,]/g, '');
+  const bigr = s => { const r = new Set(); for (let i = 0; i < s.length - 1; i++) r.add(s.slice(i, i + 2)); return r; };
+  const sig = q => q._g || (q._g = { b: bigr(normQ(q.q)), o: new Set(q.o.map(normO)) });
+  function similar(a, b) {
+    const A = sig(a), Bq = sig(b); let n = 0, o = 0;
+    for (const x of A.b) if (Bq.b.has(x)) n++;
+    const d = A.b.size && Bq.b.size ? 2 * n / (A.b.size + Bq.b.size) : 0;
+    for (const x of A.o) if (Bq.o.has(x)) o++;
+    return d >= 0.6 || o >= 4 || (o >= 3 && d >= 0.3) || (o >= 2 && d >= 0.45);
+  }
   function draw() {
     const B = window.CBT_BANK || [], out = [];
     if (!B.length || !E.plan) return (window.CBT_QUESTIONS || []).map((q, i) => ({ ...q, i }));
     E.plan.forEach((pl, s) => {
       const n = counts4(pl.ch, pl.total);
       pl.ch.forEach(([c], j) => {
-        const pool = shuf(B.filter(q => q.c === c)), got = pool.slice(0, n[j]);
+        const pool = shuf(B.filter(q => q.c === c)), got = [];
+        for (const q of pool) { if (got.length >= n[j]) break; if (!out.some(p => similar(p, q)) && !got.some(p => similar(p, q))) got.push(q); }
+        for (const q of pool) { if (got.length >= n[j]) break; if (!got.includes(q)) got.push(q); } // 문제가 모자라면 그냥 채움
         got.forEach(q => out.push({ ...q, s, i: out.length }));
       });
     });
