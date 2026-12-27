@@ -38,7 +38,8 @@ function renderScene() {
 }
 function applyFocus() {
   $$('#scene .part.focus').forEach(p => p.classList.remove('focus'));
-  S.focus.forEach(id => document.getElementById('p-' + id)?.classList.add('focus'));
+  // 제동장치 그림은 같은 부품이 차마다 있으므로 모두 밝게
+  S.focus.forEach(id => id.startsWith('bk_') ? $$(`#scene .part[data-part="${id}"]`).forEach(p => p.classList.add('focus')) : document.getElementById('p-' + id)?.classList.add('focus'));
   svg.classList.toggle('pondering', S.focus.length > 0);
 }
 function applyReveal() {
