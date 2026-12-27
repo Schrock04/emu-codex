@@ -24,18 +24,25 @@
     for (const x of A.o) if (Bq.o.has(x)) o++;
     return d >= 0.6 || o >= 4 || (o >= 3 && d >= 0.3) || (o >= 2 && d >= 0.45);
   }
+  const KILL = /^\[킬러\]/;
   function draw() {
     const B = window.CBT_BANK || [], out = [];
     if (!B.length || !E.plan) return (window.CBT_QUESTIONS || []).map((q, i) => ({ ...q, i }));
     E.plan.forEach((pl, s) => {
       const n = counts4(pl.ch, pl.total);
       pl.ch.forEach(([c], j) => {
-        const pool = shuf(B.filter(q => q.c === c)), got = [];
+        const pool = shuf(B.filter(q => q.c === c && !KILL.test(q.q))), got = [];
         for (const q of pool) { if (got.length >= n[j]) break; if (!out.some(p => similar(p, q)) && !got.some(p => similar(p, q))) got.push(q); }
         for (const q of pool) { if (got.length >= n[j]) break; if (!got.includes(q)) got.push(q); } // 문제가 모자라면 그냥 채움
         got.forEach(q => out.push({ ...q, s, i: out.length }));
       });
     });
+    // 킬러 문항: 시험 전체에서 최대 1문제, 법 · 도시철도 과목에서만, 40%는 아예 안 나옴 (사용자 요청 2026-12-27)
+    if (Math.random() >= 0.4) {
+      const ks = shuf(B.filter(q => KILL.test(q.q) && /^[LU]/.test(q.c) && out.some(p => p.c === q.c)));
+      const k = ks.find(q => !out.some(p => p.c !== q.c && similar(p, q))) || ks[0];
+      if (k) { const same = out.filter(p => p.c === k.c), r = same[rnd(same.length)]; out[out.indexOf(r)] = { ...k, s: r.s, i: r.i }; }
+    }
     return out.map(q => { // 보기 순서 섞기 (fix: 순서 고정 문제)
       if (q.fix) return q;
       const idx = shuf(q.o.map((_, j) => j));
