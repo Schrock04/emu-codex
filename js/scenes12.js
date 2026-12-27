@@ -75,7 +75,7 @@ function airStep(s, dt) {
       const set = s.set[e.id] ?? e.set;
       if (set != null) pa = Math.min(pa, set);
       let dp = pa - pb; if ((e.chk || set != null) && dp < 0) dp = 0;
-      const f = e.g * dp;
+      const f = e.g * dp * +s.op[e.id]; // op: true · false 또는 열린 정도 0~1
       if (N[e.a]) P[e.a] -= f * h / N[e.a].v;
       if (N[e.b]) P[e.b] += f * h / N[e.b].v;
       q[e.id] += f / n;
@@ -185,7 +185,7 @@ function buildFig(fk) {
 let SIM = null, lastCmd = '';
 function initSim(fk, root, mode) {
   const F = FIG[fk], S = window.__S;
-  const s = { fk, F, key: fk, T: 0, Tr: 0, P: {}, dP: {}, q: {}, op: {}, src: {}, set: {}, el: {}, log: [], m: {} };
+  const s = { fk, F, key: fk, T: 0, Tr: 0, P: {}, dP: {}, q: {}, op: {}, src: {}, set: {}, thr: {}, el: {}, log: [], m: {} };
   Object.entries(F.nodes).forEach(([k, n]) => { s.P[k] = n.p0 || 0; });
   s.mode = mode || V(S, F.ok || ('bk' + fk));
   if (F.start) F.start(s, s.mode);
@@ -236,9 +236,8 @@ function loop(ts) {
   s.Tr += dt;
   if (dt > 0) {
     s.T += dt;
-    if (F.ctl) F.ctl(s, dt);
-    const P0 = { ...s.P };
-    airStep(s, dt);
+    const P0 = { ...s.P }, n = Math.ceil(dt / 0.04);
+    for (let k = 0; k < n; k++) { if (F.ctl) F.ctl(s, dt / n); airStep(s, dt / n); }
     Object.keys(s.P).forEach(k => { const r = (s.P[k] - P0[k]) / dt; s.dP[k] = (s.dP[k] || 0) * 0.85 + r * 0.15; });
     if (F.tick) F.tick(s, dt);
   }
@@ -246,17 +245,33 @@ function loop(ts) {
 }
 requestAnimationFrame(loop);
 
+/* ===== 공통: 압력을 따라가는 밸브 =====
+   F = 미는 힘의 차이. 차이가 줄수록 조금만 열어(s.thr) 압력이 바뀌는 동안 열린 채 부드럽게 따라가고, 균형이 되면 한 번만 닫힘.
+   lock: 'up' = 올라가지 않음(완해 조작 중), 'down' = 내려가지 않음(제동 조작 중) → 여닫기를 되풀이하지 않음 */
+function follow(s, id, st, F, lock, hi = 0.08, sc = 0.35) {
+  if (st === lock || (st === 'up' && F < 0.006) || (st === 'down' && F > -0.006)) st = 'lap';
+  if (st === 'lap') { if (F > hi && lock !== 'up') st = 'up'; else if (F < -hi && lock !== 'down') st = 'down'; }
+  s.thr[id] = clamp(Math.abs(F) / sc, 0.02, 1);
+  return st;
+}
+const LOCK = { rel: 'up', chg: 'up', brk: 'down', auto: 'down' };
+
+function rvCtl(s, i, cmd) { // 중계밸브: 지령 압력을 따라 공급 · 배기
+  const k = 'rv' + i, st = s.m[k] = follow(s, k, s.m[k] || 'lap', cmd - s.P['B' + i]);
+  s.op[k] = st === 'up' && s.thr[k]; s.op['rvx' + i] = st === 'down' && s.thr[k];
+}
+
 /* ===== 공통: 제어밸브(삼동변) — 6-8 · 6-12 에서 같이 씀 =====
    큰막판: 아래 = 제어공기통(CR), 위 = 제동관(BP) / 작은막판: 위 = 제동통(BC)
    힘 F = (CR − BP) − 0.4 × BC  → +면 위로(공급밸브 열림 = 제동), −면 아래로(작용밸브 열림 = 배기 = 완해), 0 근처 = 유지 */
 const CVK = 0.4;
-function cvState(st, CR, BP, BC, cap) {
+function cvState(s, i, st, CR, BP, BC, lock, cap) {
   const F = (CR - BP) - CVK * BC;
-  if (F > 0.06 && !(cap && BC >= cap)) return 'up';
-  if (F < -0.06) return 'down';
-  if (st === 'up' && (F < 0 || (cap && BC >= cap))) return 'lap';
-  if (st === 'down' && F > 0) return 'lap';
-  return st;
+  if (st === 'down' && BC < 0.05 && F < 0.08) { s.thr['cv' + i] = 1; return st; } // 완해 끝: 배기 쪽이 열린 채로 대기
+  if (cap && BC > cap - (st === 'up' ? 0.02 : 0.1) && F > 0) return 'lap';
+  const r = follow(s, 'cv' + i, st, F, lock);
+  if (cap) s.thr['cv' + i] *= clamp((cap - BC) / 0.4, 0.05, 1);
+  return r;
 }
 /* ===== 교재 그림처럼 그리기: 금속 명암 · 단면 빗금 · 스프링 단면 ===== */
 const gradH = (id, st) => `<linearGradient id="${id}" x1="0" y1="0" x2="1" y2="0">${st.map(([o, c]) => `<stop offset="${o}" stop-color="${c}"/>`).join('')}</linearGradient>`;
@@ -735,9 +750,9 @@ const epvPaint = (s, id, st, P1, P2, on) => { const y = ease(s, id + 'y', { up: 
       if (P.MR < 8) mm.comp = true; if (P.MR > 9.0) mm.comp = false;
       s.op.comp = !!mm.comp; s.op.feed = hnd === 'rel'; s.op.bvex = hnd === 'brk'; s.op.burst = m === 'burst';
       s.op.chkAR = s.op.chkCR = true;
-      const prev = mm.cv; mm.cv = cvState(mm.cv, P.CR, P.BP, P.BC);
+      const prev = mm.cv; mm.cv = cvState(s, '', mm.cv, P.CR, P.BP, P.BC, LOCK[hnd === 'brk' ? 'brk' : m]);
       if (prev !== mm.cv) logEv(s, { up: '삼동변 → 제동 위치: 공급밸브 열림 (보조공기통 → 제동통)', down: '삼동변 → 완해 위치: 작용밸브 열림 (제동통 → 배기)', lap: '삼동변 → 유지 위치: 공급 · 배기 모두 닫힘' }[mm.cv]);
-      s.op.sup = mm.cv === 'up'; s.op.cvex = mm.cv === 'down';
+      s.op.sup = mm.cv === 'up' && s.thr.cv; s.op.cvex = mm.cv === 'down' && s.thr.cv;
     },
     tick(s, dt) { handleTick(s, dt); brakeTick(s, dt, 1, s.P.BC); },
     svg() {
@@ -840,9 +855,9 @@ function brakeTick(s, dt, k, P) { const m = s.m, want = clamp((P - 0.3) / 0.7, 0
       if (P.MR < 8) m.comp = true; if (P.MR > 9) m.comp = false;
       s.op.comp = !!m.comp; s.op.bvf = hnd === 'brk'; s.op.bvx = hnd === 'rel';
       const F = P.CP - (P.SAP + 0.3), pr = m.ct;
-      if (F > 0.08) m.ct = 'b'; else if (F < -0.08) m.ct = 'r'; else if ((m.ct === 'b' && F < 0) || (m.ct === 'r' && F > 0)) m.ct = 'n';
+      m.ct = { up: 'b', down: 'r', lap: 'n' }[follow(s, 'ct', { b: 'up', r: 'down', n: 'lap' }[m.ct], F, LOCK[hnd])];
       if (pr !== m.ct) logEv(s, { b: '직통제어기 피스톤 → 오른쪽: 접점이 제동선 쪽 → 제동전자밸브 여자', r: '직통제어기 피스톤 → 왼쪽: 접점이 완해선 쪽 → 완해전자밸브 여자', n: '직통제어기 균형 → 접점 중립 (유지)' }[m.ct]);
-      s.op.bmv = m.ct === 'b'; s.op.rmv = m.ct === 'r';
+      s.op.bmv = m.ct === 'b' && s.thr.ct; s.op.rmv = m.ct === 'r' && s.thr.ct;
     },
     tick(s, dt) { handleTick(s, dt); brakeTick(s, dt, 1, s.P.SAP); },
     svg() {
@@ -972,9 +987,9 @@ function brakeTick(s, dt, k, P) { const m = s.m, want = clamp((P - 0.3) / 0.7, 0
       s.op.emv1 = s.op.emv2 = m.bl; s.op.rmv2 = m.rl;
       ['srf1', 'srf2', 'crc1', 'crc2'].forEach(k => { s.op[k] = true; });
       [1, 2].forEach(i => {
-        const pr = m['cv' + i]; m['cv' + i] = cvState(m['cv' + i], P['CR' + i], P['BP' + i], P['BC' + i], 3.6);
+        const pr = m['cv' + i]; m['cv' + i] = cvState(s, i, m['cv' + i], P['CR' + i], P['BP' + i], P['BC' + i], LOCK[md], 3.6);
         if (pr !== m['cv' + i]) logEv(s, `${i === 1 ? '앞차' : '뒤차'} 제어밸브 → ${{ up: '제동 (공급공기통 → 제동통)', down: '완해 (제동통 → 배기)', lap: '유지' }[m['cv' + i]]}`);
-        s.op['sup' + i] = m['cv' + i] === 'up'; s.op['cvx' + i] = m['cv' + i] === 'down';
+        s.op['sup' + i] = m['cv' + i] === 'up' && s.thr['cv' + i]; s.op['cvx' + i] = m['cv' + i] === 'down' && s.thr['cv' + i];
       });
     },
     tick(s, dt) { handleTick(s, dt); brakeTick(s, dt, 1, s.P.BC1); brakeTick(s, dt, 2, s.P.BC2); },
@@ -1061,9 +1076,9 @@ function brakeTick(s, dt, k, P) { const m = s.m, want = clamp((P - 0.3) / 0.7, 0
       if (P.MR < 8.5) m.comp = true; if (P.MR > 9) m.comp = false; s.op.comp = !!m.comp;
       s.op.cin = c === 'brk'; s.op.cex = c === 'rel'; s.op.choke = true;
       const F = P.CTL - (P.UP + 0.25), pr = m.v;
-      if ((m.v === 'up' && F < 0) || (m.v === 'down' && F > 0)) m.v = 'lap'; else if (m.v !== 'down' && F > 0.1) m.v = 'up'; else if (m.v !== 'up' && F < -0.2) m.v = 'down';
+      m.v = follow(s, 'v', m.v, F, LOCK[c], 0.1);
       if (pr !== m.v) logEv(s, { up: '고무막판 ↑ → 배기밸브가 공급밸브를 밀어 올림 → 공급공기 → 제동통 (제동 작용)', down: '고무막판 ↓ → 배기밸브가 공급밸브에서 떨어짐 → 제동통 공기 → 배기구 (완해 작용)', lap: '상부실 압력 ≈ 제어공기 → 균형: 공급 · 배기 모두 막힘 (유지 작용)' }[m.v]);
-      s.op.sup = m.v === 'up'; s.op.ex = m.v === 'down';
+      s.op.sup = m.v === 'up' && s.thr.v; s.op.ex = m.v === 'down' && s.thr.v;
     },
     tick(s, dt) { brakeTick(s, dt, 1, s.P.BCS); },
     svg() {
@@ -1151,7 +1166,7 @@ const contactPaint = (s, id, x, y, open) => { const e = s.el[id]; if (!e) return
       m.Pc += clamp(n / 7 - m.Pc, -0.3 * dt, 0.3 * dt);
       const tE = Math.min(Eav, 2 * m.Pc); m.E += clamp(tE - m.E, -1.2 * dt, 0.35 * dt);
       const D = Math.max(0, 2 * m.Pc - m.E); m.AT = Math.min(D, m.Pc); m.AM = clamp(D - m.AT, 0, m.Pc);
-      ['M', 'T'].forEach(i => { const tg = (i === 'M' ? m.AM : m.AT) * 3.5; s.set['epv' + i] = tg; s.op['epv' + i] = P['P' + i] < tg - 0.02; s.op['epx' + i] = P['P' + i] > tg + 0.03; s.op['rv' + i] = P['P' + i] > P['B' + i] + 0.04; s.op['rvx' + i] = P['B' + i] > P['P' + i] + 0.04; });
+      ['M', 'T'].forEach(i => { const tg = (i === 'M' ? m.AM : m.AT) * 3.5; s.set['epv' + i] = tg; const e = 'ep' + i, st = m[e] = follow(s, e, m[e] || 'lap', tg - P['P' + i], null, 0.04); s.op['epv' + i] = st === 'up'; s.op['epx' + i] = st === 'down' && s.thr[e]; rvCtl(s, i, P['P' + i]); });
       if (P.MR < 8.5) m.comp = true; if (P.MR > 9) m.comp = false; s.op.comp = !!m.comp;
     },
     tick(s, dt) { brakeTick(s, dt, 'M', s.P.BM * 1.4); brakeTick(s, dt, 'T', s.P.BT * 1.4); },
@@ -1237,7 +1252,7 @@ const contactPaint = (s, id, x, y, open) => { const e = s.el[id]; if (!e) return
       m.open = op; const loop = !Object.values(op).some(Boolean) && md !== 'sep';
       if (loop !== m.loop && m.loop != null) logEv(s, loop ? 'Loop 회로 복귀 → EBV 여자 → 비상제동 완해' : 'Loop 회로 끊어짐 → 전 차량 EBV 무여자 → 비상제동 (Fail Safe)');
       m.loop = loop;
-      [1, 2, 3].forEach(i => { s.op['vl' + i] = true; s.op['ebv' + i] = !loop; s.op['ebx' + i] = loop; s.op['rv' + i] = P['E' + i] > P['B' + i] + 0.04; s.op['rvx' + i] = P['B' + i] > P['E' + i] + 0.04; });
+      [1, 2, 3].forEach(i => { s.op['vl' + i] = true; s.op['ebv' + i] = !loop; s.op['ebx' + i] = loop; rvCtl(s, i, P['E' + i]); });
     },
     tick(s, dt) { [1, 2, 3].forEach(i => brakeTick(s, dt, i, s.P['B' + i])); },
     svg() {
