@@ -110,15 +110,27 @@ function renderTabs() { $('#tabs').innerHTML = TABS.map(t => `<button class="tab
 function renderTopics() {
   const tab = TABS.find(t => t.id === S.tab);
   $('#side-head').textContent = `${tab.code} // ${tab.name}`;
-  $('#topics').innerHTML = TOPICS.filter(t => t.tab === S.tab).map(t => `<button class="topic ${S.topic && S.topic.id === t.id ? 'on' : ''}" data-topic="${t.id}"><div class="ic">${t.ic}</div><span>${t.name}</span></button>`).join('');
+  const list = TOPICS.filter(t => t.tab === S.tab);
+  const btn = t => `<button class="topic ${S.topic && S.topic.id === t.id ? 'on' : ''}" data-topic="${t.id}"><div class="ic">${t.ic}</div><span>${t.name}</span></button>`;
+  if (!list.some(t => t.grp)) { $('#topics').innerHTML = list.map(btn).join(''); return; }
+  // 장별 묶음: topic.grp가 있는 탭은 교재 장 · 절 단위로 접었다 펴기
+  const groups = []; list.forEach(t => { const g = t.grp || '기타'; let G = groups.find(x => x.g === g); if (!G) groups.push(G = { g, items: [] }); G.items.push(t); });
+  const cur = S.topic && S.topic.grp;
+  $('#topics').innerHTML = groups.map(G => {
+    const open = G.g in S.grpOpen ? S.grpOpen[G.g] : G.g === cur;
+    const has = G.items.some(t => S.topic && S.topic.id === t.id);
+    return `<div class="tgrp ${open ? 'open' : ''} ${has ? 'cur' : ''}"><button class="tg-h" data-grp="${G.g}" title="${G.g}"><i>${open ? '▾' : '▸'}</i><span>${G.g}</span><em>${G.items.length}</em></button><div class="tg-b">${G.items.map(btn).join('')}</div></div>`;
+  }).join('');
 }
+S.grpOpen = (() => { try { return JSON.parse(localStorage.getItem('emu_grpOpen') || '{}'); } catch (e) { return {}; } })();
 $('#tabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (!b) return; S.tab = b.dataset.tab; renderTabs(); selectTopic(TOPICS.find(t => t.tab === S.tab)); });
-$('#topics').addEventListener('click', e => { const b = e.target.closest('[data-topic]'); if (!b) return; selectTopic(TOPICS.find(t => t.id === b.dataset.topic)); });
+$('#topics').addEventListener('click', e => { const h = e.target.closest('[data-grp]'); if (h) { const g = h.dataset.grp, gi = h.parentElement; S.grpOpen[g] = !gi.classList.contains('open'); try { localStorage.setItem('emu_grpOpen', JSON.stringify(S.grpOpen)); } catch (x) {} renderTopics(); return; } const b = e.target.closest('[data-topic]'); if (!b) return; selectTopic(TOPICS.find(t => t.id === b.dataset.topic)); });
 
 function resetSim() { if (window.V3D && V3D.isOpen()) V3D.close(); S.bAux = 0; S.bMr = 0; S.bPan = 0; S.aMr = 0; S.dead = null; S.noPower = false; S.panUp = true; S.acmOn = false; S.atcHit = false; clearFaults(); }
 function selectTopic(t) {
   S.intro = false; resetSim();
   S.topic = t; S.steps = t.steps; S.extra = [];
+  if (t.grp && S.grpOpen[t.grp] === false) S.grpOpen[t.grp] = true;
   hideInfo(); renderTopics(); renderPanel(); renderPins(); sync3dBtn();
   $('#pt-kind').textContent = TABS.find(x => x.id === t.tab).code;
   $('#pt-title').textContent = t.name;

@@ -48,6 +48,17 @@ button{font:inherit;color:inherit;cursor:pointer}
 .topic.on{border-color:var(--line2);background:#0c0c0c}
 .topic.on .ic{border-color:var(--yel);color:var(--yel)}
 .topic.on span{color:var(--ink)}
+.tgrp{border-top:1px solid var(--line)}
+.tgrp:first-child{border-top:0}
+.tg-h{display:flex;align-items:center;gap:4px;width:100%;padding:8px 4px;background:transparent;border:0;color:var(--soft);font-family:var(--kr);font-size:11px;line-height:1.3;text-align:left;cursor:pointer}
+.tg-h i{font-style:normal;font-size:9px;width:9px;flex:none;color:var(--soft)}
+.tg-h span{flex:1;min-width:0}
+.tg-h em{font-style:normal;font-family:var(--mono);font-size:9.5px;color:var(--soft);border:1px solid var(--line2);border-radius:8px;padding:0 5px;flex:none}
+.tg-h:hover,.tg-h:hover i{color:var(--ink)}
+.tgrp.cur > .tg-h{color:var(--yel)}
+.tgrp.cur > .tg-h i{color:var(--yel)}
+.tg-b{display:none;flex-direction:column;gap:4px;padding-bottom:6px}
+.tgrp.open > .tg-b{display:flex}
 .main{min-width:0;display:flex;flex-direction:column;gap:14px}
 
 /* ---------- stage ---------- */
@@ -263,6 +274,10 @@ table.cy th{color:var(--soft);font-weight:400}
   .side{position:static;max-height:none}
   .topics{flex-direction:row;overflow-x:auto}
   .topic{min-width:80px}
+  .tgrp{display:flex;flex-direction:row;align-items:stretch;border-top:0;border-left:1px solid var(--line);flex:none}
+  .tgrp:first-child{border-left:0}
+  .tg-h{width:auto;flex-direction:column;justify-content:center;max-width:90px;padding:6px}
+  .tgrp.open > .tg-b{flex-direction:row}
   .hud{display:none}
   .cap{max-width:220px;font-size:12px}
   .info{width:250px}
