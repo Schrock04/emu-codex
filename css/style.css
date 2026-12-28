@@ -21,7 +21,7 @@ body{min-height:100vh;overflow-x:hidden}
 button{font:inherit;color:inherit;cursor:pointer}
 
 /* ---------- header ---------- */
-.top{display:flex;align-items:center;gap:20px;padding:14px 20px;border-bottom:1px solid var(--line);background:#000;position:sticky;top:0;z-index:50}
+.top{display:flex;flex-wrap:wrap;align-items:center;gap:10px 20px;padding:14px 20px 10px;border-bottom:1px solid var(--line);background:#000;position:sticky;top:0;z-index:50}
 .brand{display:flex;flex-direction:column;cursor:pointer;min-width:210px;gap:2px}
 .logo-t{font-family:var(--disp);font-weight:500;font-size:15px;letter-spacing:.42em;color:var(--ink)}
 .brand small{color:var(--soft);font-size:10.5px;letter-spacing:.02em}
@@ -29,6 +29,14 @@ button{font:inherit;color:inherit;cursor:pointer}
 .tab{font-family:var(--disp);font-size:10px;letter-spacing:.18em;padding:6px 12px;border:1px solid var(--line2);background:transparent;color:var(--soft);transition:.15s}
 .tab b{font-family:var(--kr);font-weight:500;margin-left:6px;font-size:12px;letter-spacing:0;color:var(--ink)}
 .tab:hover{border-color:var(--ink);color:var(--ink)}
+/* 헤더 2줄: 위 = 교재 갈래, 아래 = 장 */
+.subtabs{flex:1 1 100%;display:flex;flex-wrap:wrap;gap:6px;padding-top:9px;border-top:1px solid var(--line)}
+.subtabs:empty{display:none}
+.tab.sub{font-size:9.5px;padding:5px 11px;border-color:var(--line)}
+.tab.sub b{font-size:12px}
+.tab.sub.on{border-color:var(--yel);color:var(--yel);background:#0c0c08}
+.tab.sub.on b{color:var(--yel)}
+
 .tab.on{border-color:var(--ink);color:var(--ink);background:#111}
 .cy-btn{border:1px solid var(--line2);background:transparent;color:var(--soft);padding:6px 12px;font-family:var(--disp);font-size:10px;letter-spacing:.2em}
 .cy-btn:hover{border-color:var(--ink);color:var(--ink)}
@@ -37,7 +45,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 
 /* ---------- layout ---------- */
 .layout{display:grid;grid-template-columns:120px 1fr;gap:14px;padding:14px}
-.side{border:1px solid var(--line);background:var(--panel);padding:10px 6px;align-self:start;position:sticky;top:66px;max-height:calc(100vh - 80px);overflow:auto}
+.side{border:1px solid var(--line);background:var(--panel);padding:10px 6px;align-self:start;position:sticky;top:calc(var(--toph,66px) + 14px);max-height:calc(100vh - var(--toph,66px) - 28px);overflow:auto}
 .side-head{font-family:var(--disp);font-size:9.5px;color:var(--soft);letter-spacing:.2em;margin:0 6px 10px;padding-bottom:8px;border-bottom:1px solid var(--line)}
 .topics{display:flex;flex-direction:column;gap:4px}
 .topic{display:flex;flex-direction:column;align-items:center;gap:5px;padding:8px 4px;border:1px solid transparent;background:transparent;text-align:center}
@@ -48,17 +56,6 @@ button{font:inherit;color:inherit;cursor:pointer}
 .topic.on{border-color:var(--line2);background:#0c0c0c}
 .topic.on .ic{border-color:var(--yel);color:var(--yel)}
 .topic.on span{color:var(--ink)}
-.tgrp{border-top:1px solid var(--line)}
-.tgrp:first-child{border-top:0}
-.tg-h{display:flex;align-items:center;gap:4px;width:100%;padding:8px 4px;background:transparent;border:0;color:var(--soft);font-family:var(--kr);font-size:11px;line-height:1.3;text-align:left;cursor:pointer}
-.tg-h i{font-style:normal;font-size:9px;width:9px;flex:none;color:var(--soft)}
-.tg-h span{flex:1;min-width:0}
-.tg-h em{font-style:normal;font-family:var(--mono);font-size:9.5px;color:var(--soft);border:1px solid var(--line2);border-radius:8px;padding:0 5px;flex:none}
-.tg-h:hover,.tg-h:hover i{color:var(--ink)}
-.tgrp.cur > .tg-h{color:var(--yel)}
-.tgrp.cur > .tg-h i{color:var(--yel)}
-.tg-b{display:none;flex-direction:column;gap:4px;padding-bottom:6px}
-.tgrp.open > .tg-b{display:flex}
 .main{min-width:0;display:flex;flex-direction:column;gap:14px}
 
 /* ---------- stage ---------- */
@@ -267,6 +264,8 @@ table.cy th{color:var(--soft);font-weight:400}
   .top{flex-wrap:wrap;gap:8px;padding:10px 12px;position:static}
   .brand{min-width:0}
   .tabs{flex:1 1 100%;order:3;gap:4px}
+  .subtabs{order:4;gap:4px;flex-wrap:nowrap;overflow-x:auto;padding-top:6px}
+  .tab.sub{padding:5px 8px;font-size:9px;flex:none}
   .tab{padding:5px 8px;font-size:9px}
   .tab b{font-size:11px;margin-left:3px}
   #btn-cbt{margin-left:auto}
@@ -274,10 +273,6 @@ table.cy th{color:var(--soft);font-weight:400}
   .side{position:static;max-height:none}
   .topics{flex-direction:row;overflow-x:auto}
   .topic{min-width:80px}
-  .tgrp{display:flex;flex-direction:row;align-items:stretch;border-top:0;border-left:1px solid var(--line);flex:none}
-  .tgrp:first-child{border-left:0}
-  .tg-h{width:auto;flex-direction:column;justify-content:center;max-width:90px;padding:6px}
-  .tgrp.open > .tg-b{flex-direction:row}
   .hud{display:none}
   .cap{max-width:220px;font-size:12px}
   .info{width:250px}
