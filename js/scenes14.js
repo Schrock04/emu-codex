@@ -43,14 +43,11 @@ const BUSY = 250, SECY = [357, 427];
 const SEG = {
   pan: { pts: [[800, 34], [800, 205]], parts: ['pan', 'mcb'] },
   adcAC: { pts: [[800, 205], [770, 232], [770, 308], [800, 308], [800, 322]], parts: ['adcg', 'mfs', 'ct1', 'mt'] },
-  secR: { pts: [[885, 357], [1000, 357]], parts: ['convR'], also: [[[885, 427], [1000, 427]]] },
-  secL: { pts: [[715, 357], [600, 357]], parts: ['convL'], also: [[[715, 427], [600, 427]]] },
-  cR: { pts: [[1180, 395], [1270, 395]], parts: ['fcR'] },
-  cL: { pts: [[420, 395], [330, 395]], parts: ['fcL'] },
+  secR: { pts: [[865, 335], [1052, 335]], parts: ['convR'], also: [[[865, 380], [1072, 380], [1072, 335], [1092, 335]], [[865, 405], [1040, 405], [1040, 440], [1052, 440]], [[865, 450], [875, 450], [875, 462], [1072, 462], [1072, 440], [1092, 440]]] },
+  cR: { pts: [[1092, 306], [1180, 306], [1180, 395], [1270, 395]], parts: ['fcR'], also: [[[1092, 410], [1180, 410], [1180, 395]]] },
   toSivAC: { pts: [[1270, 395], [1270, BUSY], [1130, BUSY], [1130, 200], [1350, 200], [1560, 200], [1560, 625]], parts: ['l3R', 'add2', 'bf2', 'siv'], tag: 'sivfeed' },
   loadsAC: { pts: [[1500, 680], [1500, 725], [330, 725]], parts: ['cm', 'cibmR', 'cibmL', 'mtom', 'mtbm'], tag: 'loads' },
-  iR: { pts: [[1270, 395], [1310, 395]], parts: ['invR'], tag: 'tmR' },
-  iL: { pts: [[330, 395], [290, 395]], parts: ['invL'], tag: 'tmL' },
+  iR: { pts: [[1270, 395], [1300, 395], [1300, 345], [1394, 345]], parts: ['invR'], tag: 'tmR' },
   tmR: { pts: [[1410, 395], [1440, 395], [1440, 320], [1461, 320]], parts: ['tmR'], also: [[[1440, 370], [1461, 370]], [[1440, 420], [1461, 420]], [[1440, 395], [1440, 470], [1461, 470]]], tag: 'tmR' },
   tmL: { pts: [[190, 395], [160, 395], [160, 320], [139, 320]], parts: ['tmL'], also: [[[160, 370], [139, 370]], [[160, 420], [139, 420]], [[160, 395], [160, 470], [139, 470]]], tag: 'tmL' },
   adcDC: { pts: [[800, 205], [830, 232], [830, BUSY], [975, BUSY]], parts: ['adcg', 'l1R'] },
@@ -59,6 +56,9 @@ const SEG = {
   busR: { pts: [[975, BUSY], [1270, BUSY], [1270, 395]], parts: ['flR', 'chrR', 'l2R', 'l3R', 'fcR'] },
   busL: { pts: [[830, BUSY], [778, BUSY], [762, BUSY], [330, BUSY], [330, 395]], parts: ['bf1', 'l1L', 'flL', 'chrL', 'l2L', 'l3L', 'fcL'] },
 };
+// 왼쪽(M차)은 오른쪽(M′차)을 x = 800 기준으로 뒤집은 것
+const MIR = pts => pts.map(([x, y]) => [1600 - x, y]);
+[['secR', 'secL', 'convL'], ['cR', 'cL', 'fcL'], ['iR', 'iL', 'invL']].forEach(([a, b, part]) => { const o = SEG[a]; SEG[b] = { pts: MIR(o.pts), parts: [part], also: (o.also || []).map(MIR), tag: o.tag && o.tag.replace('R', 'L') }; });
 const ROUTE = {
   AC: { start: ['pan', 'adcAC', 'secR', 'cR', 'toSivAC', 'loadsAC'], pow: ['pan', 'adcAC', ['secR', 'secL'], ['cR', 'cL'], ['iR', 'iL'], ['tmR', 'tmL']] },
   DC: { start: ['pan', 'adcDC', 'toSivDC', 'loadsDC'], pow: ['pan', 'adcDC', ['busR', 'busL'], ['iR', 'iL'], ['tmR', 'tmL']] },
@@ -81,6 +81,49 @@ const FLT = {
   dsiv: [[0.5, 'siv', 'bad', 'SIV 고장', ['loads']], [1.5, 'cm cibmR cibmL flbmR flbmL', 'stop', '해당 Unit 고압 보조기기 정지'], [2.5, 'invL invR', 'stop', "M차 · M'차 C/I 정지", ['tmL', 'tmR']]],
 };
 
+
+/* ---------- C/I 속 (교재 그림 2-68: Converter 브리지 2개 · K · AK · CRe · FC1 / Inverter 3상 · FC2 · DCHRe · OVRe · OVCRf) ----------
+   오른쪽(M′차) 좌표로 그리고, 왼쪽(M차)은 x = 800 기준으로 뒤집음 (글자는 따로 뒤집지 않음) */
+function ciSide(r) {
+  const s = r ? 'R' : 'L', tx = [];
+  const t = (x, y, str, a = 'middle', c = 'mts', rot) => tx.push([x, y, str, a, c, rot]);
+  const sw = (x, y) => `<path d="M${x - 7} ${y + 6}L${x} ${y - 6}L${x + 7} ${y + 6}Z" class="pk" fill="#111" stroke-width="1.4"/><path d="M${x - 7} ${y - 6}H${x + 7}" class="pk" stroke-width="1.6"/><path d="M${x} ${y - 12}H${x - 13}V${y + 12}H${x}M${x - 17} ${y - 5}V${y + 5}" class="pk" stroke-width="1.4" fill="none"/>`;
+  const W = d => `<path d="${d}" fill="none" stroke="${LINE}" stroke-width="1.8"/>`;
+  const dot = (x, y) => `<circle cx="${x}" cy="${y}" r="3" fill="${INK}"/>`;
+  let k = '', ak = '', cre = '', cv = '';
+  // 2차 권선 2개 → K(AK+CRe 병렬) → 브리지
+  [[335, 380, 306, 365, -20], [405, 450, 410, 469, 20]].forEach(([ya, yb, yp, yn, dy], i) => {
+    const ym = (yp + yn) / 2 | 0, by = ya + dy;
+    k += CONT(988, ya, '', true); cv += W(`M865 ${ya}H977M999 ${ya}H${i ? 1040 : 1052}${i ? `V${ym}H1052` : ''}`);
+    cv += W(`M935 ${ya}V${by}H944M966 ${by}H975M1010 ${by}H1025V${ya}`) + dot(935, ya) + dot(1025, ya);
+    ak += CONT(955, by, '', true); cre += RES(975, 1010, by, '');
+    t(988, i ? ya - 8 : ya + 24, 'K'); t(955, i ? by + 22 : by - 13, 'AK'); t(992, i ? by + 22 : by - 13, 'CRe');
+    cv += W(i ? `M865 ${yb}H875V462H1072V${ym}H1092` : `M865 ${yb}H1072V${ym}H1092`);
+    // 브리지: 다리 2개(1052 · 1092), 소자 4개 = IGBT + 역병렬 다이오드
+    cv += W(`M1046 ${yp}H1180M1046 ${yn}H1160`.replace(i ? 'H1180' : '@', i ? 'H1152A8 8 0 0 1 1168 ' + yp + 'H1180' : '@'));
+    [1052, 1092].forEach(x => { cv += W(`M${x} ${yp}V${yn}`) + sw(x, (yp + ym) / 2) + sw(x, (ym + yn) / 2) + dot(x, ym); });
+    cv += W(`M1125 ${yp}V${ym - 4}M1125 ${ym + 4}V${yn}`) + `<path d="M1115 ${ym - 4}H1135M1115 ${ym + 4}H1135" class="pk" stroke-width="2.6"/>`;
+    t(1129, ym - 9, 'FC1', 'start');
+  });
+  cv += W('M1160 365V486M1180 306V410') + GND(1160, 488) + `<rect x="1030" y="296" width="120" height="182" fill="none" stroke="${BLU}" stroke-width="1.2" stroke-dasharray="5 4" opacity="0.7"/>`;
+  t(1087, 292, 'Converter', 'middle', 'mtm');
+  // Inverter: 3상 다리 (U · V · W), DC 링크에서 들어옴
+  let iv = W('M1270 395H1300V345H1394M1318 445H1394M1361 445V458') + GND(1361, 460);
+  [[1328, 385, 'U'], [1361, 395, 'V'], [1394, 405, 'W']].forEach(([x, ym, ph]) => { iv += W(`M${x} 345V445`) + sw(x, (345 + ym) / 2) + sw(x, (ym + 445) / 2) + dot(x, ym) + W(`M${x} ${ym}H1420`); });
+  iv += W('M1420 385V405M1420 395H1440') + `<rect x="1306" y="333" width="108" height="124" fill="none" stroke="${BLU}" stroke-width="1.2" stroke-dasharray="5 4" opacity="0.7"/>`;
+  t(1360, 328, 'Inverter', 'middle', 'mtm');
+  // DC 링크 쪽: FC2 · DCHRe · OVRe + OVCRf (과전압 방전)
+  let lk = W('M1196 395V430M1196 438V460') + `<path d="M1188 430H1204M1188 438H1204" class="pk" stroke-width="2.6"/>` + GND(1196, 462);
+  lk += W('M1226 395V410M1226 440V460') + `<rect x="1221" y="410" width="10" height="30" class="pb"/>` + GND(1226, 462);
+  lk += W('M1252 395V403M1252 421V430M1252 442V460') + `<rect x="1247" y="403" width="10" height="18" class="pb"/><path d="M1245 430H1259L1252 442ZM1245 442H1259M1256 437L1263 443" class="pk" fill="#111" stroke-width="1.4"/>` + GND(1252, 462);
+  lk += dot(1196, 395) + dot(1226, 395) + dot(1252, 395);
+  t(1216, 418, 'FC2', 'middle', 'mts', 1); t(1242, 425, 'DCHRe', 'middle', 'mts', 1); t(1268, 428, 'OVRe·OVCRf', 'middle', 'mts', 1);
+  const g = P('k' + s, k) + P('ak' + s, ak) + P('cre' + s, cre) + P('conv' + s, cv) + P('inv' + s, iv) + P('ovc' + s, lk);
+  const geo = r ? g : `<g transform="translate(1600 0) scale(-1 1)">${g}</g>`;
+  const flip = { start: 'end', end: 'start', middle: 'middle' };
+  return geo + tx.map(([x, y, str, a, c, rot]) => { const X = r ? x : 1600 - x + (rot ? 10 : 0); const e = T(X, y, str, c, r ? a : flip[a]); return rot ? e.replace('<text ', `<text transform="rotate(-90 ${X} ${y})" `) : e; }).join('');
+}
+
 function build(S) {
   const sys = V(S, 'mtsys'), run = V(S, 'mtrun'), ac = sys === 'AC';
   let h = `<g id="mtroot">`;
@@ -99,16 +142,15 @@ function build(S) {
   // AC 가지: MFs → MT 1차 → CT1(ACOCR) → 접지
   h += L([[770, 232], [770, 258]]);
   h += P('mfs', `<rect x="762" y="258" width="16" height="24" class="pb"/><line x1="770" y1="261" x2="770" y2="279" class="pk" stroke-width="1.5"/>`) + T(756, 276, 'MFs', 'mtm', 'end');
-  h += L([[770, 282], [770, 287]]) + P('ct1', CT(770, 296, '', 'end')) + T(756, 300, 'CT1', 'mtm', 'end') + T(708, 300, '→ ACOCR', 'mts', 'end') + L([[770, 305], [770, 308], [800, 308], [800, 322]]);
+  h += L([[770, 282], [770, 287]]) + P('ct1', CT(770, 296, '', 'end')) + T(756, 300, 'CT1', 'mtm', 'end') + T(728, 300, '→ ACOCR', 'mts', 'end') + L([[770, 305], [770, 308], [800, 308], [800, 322]]);
   h += P('mt', `<rect x="715" y="312" width="170" height="160" rx="6" class="pb" stroke-dasharray="6 4"/>` + VCOIL(800, 322, 458, 1) + VCOIL(735, 335, 380, -1) + VCOIL(735, 405, 450, -1) + VCOIL(865, 335, 380, 1) + VCOIL(865, 405, 450, 1)) + T(800, 492, '', 'mtm');
-  h += T(708, 326, 'MT (주변압기)', 'mt2', 'end') + T(810, 400, '1차', 'mtm') + T(810, 416, '25kV', 'mtm') + T(712, 395, '840V', 'mtm', 'end') + T(890, 395, '840V', 'mtm');
-  h += L([[715, 357], [735, 357]]) + L([[715, 427], [735, 427]]) + L([[865, 357], [885, 357]]) + L([[865, 427], [885, 427]]);
+  h += T(712, 492, 'MT (주변압기)', 'mt2', 'end') + T(810, 400, '1차', 'mtm') + T(810, 416, '25kV', 'mtm') + T(712, 395, '840V', 'mtm', 'end') + T(890, 395, '840V', 'mtm');
   h += L([[800, 458], [800, 492]]) + GND(800, 494);
   // DC 가지: DCArr · CT2 · 직류 모선
   h += L([[830, 232], [830, BUSY]]);
   h += L([[830, BUSY], [778, BUSY]]) + `<path d="${HOP(770, BUSY)}" fill="none" stroke="${LINE}" stroke-width="2"/>` + L([[762, BUSY], [330, BUSY]]);
   h += L([[830, BUSY], [1270, BUSY]]);
-  h += L([[905, BUSY], [905, 262]]) + P('dcarr', ARR(905, 262, '')) + L([[905, 286], [905, 293]]) + P('ct2', CT(905, 302, 'CT2 → ArrOCR')) + L([[905, 311], [905, 318]]) + GND(905, 320) + T(895, 280, 'DCArr', 'mtm', 'end');
+  h += L([[905, BUSY], [905, 262]]) + P('dcarr', ARR(905, 262, '')) + L([[905, 286], [905, 293]]) + P('ct2', CT(905, 302, '')) + T(893, 307, 'CT2 → ArrOCR', 'mts', 'end') + L([[905, 311], [905, 318]]) + GND(905, 320) + T(895, 280, 'DCArr', 'mtm', 'end');
   // 왼쪽 M차 직류 모선 기기 (BF1 · L1 · FL · L2+CHR · L3)
   h += P('bf1', CONT(720, BUSY, 'BF1')) + P('l1L', CONT(650, BUSY, 'L1')) + P('flL', `<rect x="560" y="${BUSY - 9}" width="50" height="18" fill="#000"/>` + COIL(560, 610, BUSY, 'FL')) + P('l2L', CONT(500, BUSY, 'L2', false)) + P('chrL', RES(485, 515, BUSY - 32, 'CHR')) + L([[470, BUSY], [470, BUSY - 32], [485, BUSY - 32]]) + L([[515, BUSY - 32], [530, BUSY - 32], [530, BUSY]]) + P('l3L', CONT(420, BUSY, 'L3'));
   // 오른쪽 M'차 (L1 · FL · L2+CHR · L3 · ADd1 · ADd2 · BF2)
@@ -118,18 +160,16 @@ function build(S) {
   // C/I (Converter · FC · Inverter · TM)
   ['L', 'R'].forEach(s => {
     const x = X[s], r = s === 'R';
-    h += P('conv' + s, BOX(x.conv[0], 330, x.conv[1] - x.conv[0], 130, 'Converter', r ? "M'차 · ×2 (K · AK · CRe)" : 'M차 · ×2'));
+    h += ciSide(r);
     h += L([[x.link, BUSY], [x.link, 500]]) + `<circle cx="${x.link}" cy="${BUSY}" r="3.5" fill="${INK}"/>`;
-    h += P('fc' + s, `<path d="M${x.link - 14} 500H${x.link + 14}M${x.link - 14} 510H${x.link + 14}" class="pk" stroke-width="3"/>` + T(x.link + (r ? -20 : 20), 510, 'FC', 'mtm', r ? 'end' : 'start')) + L([[x.link, 510], [x.link, 522]]) + GND(x.link, 524);
-    h += L([[x.conv[r ? 1 : 0], 395], [x.link, 395]]) + L([[x.link, 395], [x.inv[r ? 0 : 1], 395]]);
-    h += P('inv' + s, BOX(x.inv[0], 330, x.inv[1] - x.inv[0], 130, 'Inverter', r ? "M'차" : 'M차'));
+    h += P('fc' + s, `<path d="M${x.link - 14} 500H${x.link + 14}M${x.link - 14} 510H${x.link + 14}" class="pk" stroke-width="3"/>` + T(x.link + (r ? -20 : 20), 510, 'FC', 'mtm', r ? 'end' : 'start')) + L([[x.link, 510], [x.link, 520]]) + GND(x.link, 522);
+    h += L([[x.conv[r ? 1 : 0], 395], [x.link, 395]]);
     const tx = x.tm, bx = r ? 1440 : 160;
     h += L([[x.inv[r ? 1 : 0], 395], [bx, 395]]) + L([[bx, 320], [bx, 470]]);
     h += P('tm' + s, [320, 370, 420, 470].map((y, i) => L([[bx, y], [tx + (r ? -19 : 19), y]]) + TM(tx, y, i + 1)).join(''));
-    h += L([[r ? 885 : 715, 357], [x.conv[r ? 0 : 1], 357]]) + L([[r ? 885 : 715, 427], [x.conv[r ? 0 : 1], 427]]);
   });
-  if (ac) h += T(1080, 532, '기동: L3 → L2 → AK 투입 → CRe로 FC 초기 충전 → K 투입 → AK 차단 → DC 1,800V', 'mt3', 'middle', '#9aa4ad');
-  else h += T(1080, 532, '직류 구간 Converter는 안 씀 · 동력 지령 때 CHR → L3로 FC 초기 충전 → L2 투입', 'mt3', 'middle', '#9aa4ad');
+  if (ac) h += T(1080, 548, '기동: L3 → L2 → AK 투입 → CRe로 FC 초기 충전 → K 투입 → AK 차단 → DC 1,800V', 'mt3', 'middle', '#9aa4ad');
+  else h += T(1080, 548, '직류 구간 Converter는 안 씀 · 동력 지령 때 CHR → L3로 FC 초기 충전 → L2 투입', 'mt3', 'middle', '#9aa4ad');
   // SIV · 고압 보조기기 (AC 3상 440V)
   h += P('siv', BOX(1450, 625, 130, 55, 'SIV', 'TC차 · AC 3상 440V'));
   h += L([[1500, 680], [1500, 725], [330, 725]], PUR, 2);
@@ -183,6 +223,11 @@ SC.mt68 = {
         else { f.setAttribute('stroke-dasharray', '3 13'); f.setAttribute('stroke-dashoffset', f1(-me.t * 60)); }
         if (p > 0) (SEG[f.dataset.k].parts || []).forEach(id => parts(id)?.classList.add('on'));
       });
+      if (sys === 'AC') {
+        // Converter 기동: AK 투입 → CRe로 FC 초기 충전 → K 투입 → AK 차단
+        if (run === 'start') { const ph = me.t - (st.secR ? st.secR[0] : 0); if (ph > 0 && ph < 3) { ['akR', 'creR'].forEach(id => parts(id)?.classList.add('on')); } else if (ph >= 3) parts('kR')?.classList.add('on'); }
+        else ['kR', 'kL'].forEach(id => parts(id)?.classList.add('on'));
+      }
       const TX = ORDERTXT[sys][run]; const n = Math.min(TX.length, 1 + Math.floor(me.t / Math.max(1.5, t0 / TX.length)));
       TX.slice(0, n).forEach(s => lines.push(s));
     } else {
