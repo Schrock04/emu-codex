@@ -16,7 +16,8 @@ Object.assign(window.OVCTL, {
 const T = (x, y, s, c = 'pt2', a = 'start', fill, id) => `<text${id ? ` id="${id}"` : ''} x="${x}" y="${y}" class="${c}" text-anchor="${a}"${fill ? ` style="fill:${fill}"` : ''}>${s}</text>`;
 const W = (id, d) => `<path id="${id}" d="${d}" class="ptw"/>`;
 const GND = (x, y) => `<path d="M${x - 10} ${y}H${x + 10}M${x - 6} ${y + 5}H${x + 6}M${x - 2} ${y + 10}H${x + 2}" stroke="${LINE}" stroke-width="1.6"/>`;
-const ARR = (id, x, y) => `<g id="${id}"><rect x="${x - 11}" y="${y}" width="22" height="34" class="ptb"/><path d="M${x} ${y + 5}V${y + 28}M${x - 5} ${y + 20}L${x} ${y + 28}L${x + 5} ${y + 20}" class="ptk"/></g>`;
+// 교재 그림 2-77 · 2-79 기호 (─||─): 두 판 사이 간격으로 그림
+const ARR = (id, x, y) => `<g id="${id}"><path d="M${x} ${y}V${y + 13}M${x} ${y + 21}V${y + 34}" class="ptk"/><path d="M${x - 12} ${y + 13}H${x + 12}M${x - 12} ${y + 21}H${x + 12}" class="ptk" style="stroke-width:3.2"/></g>`;
 const CT = (id, x, y) => `<g id="${id}"><circle cx="${x}" cy="${y}" r="11" class="ptb" fill="none"/><circle cx="${x}" cy="${y}" r="5" class="ptb" fill="none"/></g>`;
 const COIL = (id, x, y) => `<g id="${id}"><rect x="${x - 26}" y="${y - 12}" width="52" height="24" rx="3" class="ptb"/><path d="M${x - 18} ${y} q4.5 -9 9 0 q4.5 -9 9 0 q4.5 -9 9 0 q4.5 -9 9 0" class="ptk" fill="none"/></g>`;
 
@@ -205,3 +206,5 @@ TOPICS.push({
   ],
 });
 })();
+// 2.5 운행 취급 회로(scenes10.js의 ck81 · ck82)는 2.4 보호 기기 뒤로
+(() => { const ids = ['ck81', 'ck82'], mv = TOPICS.filter(t => ids.includes(t.id)); mv.forEach(t => TOPICS.splice(TOPICS.indexOf(t), 1)); TOPICS.push(...mv); })();

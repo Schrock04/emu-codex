@@ -3529,7 +3529,7 @@ function initSim(fk, sk, root) {
   s.lit.forEach((v, e) => s.vis[e.i] = { st: 'on', rev: v.from === e.b });
   // 처음 몇 초 뒤 저절로 일어나는 상황 (예: 그림 2-37 MCBN2 차단)
   (Array.isArray(sc.go) ? sc.go : sc.go ? [[1.2, sc.go]] : []).forEach(([t, c]) => s.ev.push({ at: t, fn: () => runCmd(s, c) }));
-  SIM = s; attach(s, root);
+  SIM = s; window.__CKSIM = s; attach(s, root);
 }
 function attach(s, root) {
   s.root = root; if (!root) return;
@@ -4248,7 +4248,291 @@ if (!document.getElementById('ckcss')) {
 }
 
 /* ---------- 장면 · 목차 ---------- */
-['22', '23', '24', '29', '33', '36', '41', '42', '43', '52', '58', '66', 's44', 's411', 'a36', 'a40', 'a41', 'a42', 'a45', 'a46', 'a46w', 'a47', 'a48', 'a49', 'a54', 'a57', 'a60'].forEach(fk => { SC['ck' + fk] = { cams: { full: [800, 380, 1600] }, sigx: S => V(S, 'ck' + fk), build: S => render(fk, V(S, 'ck' + fk)) }; });
+/* =========================================================
+   그림 2-81 축전지 방전 방지 회로 (TC-M′-T1-TC) — 2.5.1
+   ========================================================= */
+const T3 = 12;   // PDARTR 시한 3분 → 화면 12초
+Object.assign(DESC, {
+  PDARTR: ['축전지 방전 방지 시한 계전기 코일', 'PDARTR', '138선 → PDARTRN → PDARTR. 전 · 후부 TC차 · T1차 중 SIV가 1개만 기동되어 있어도 138선이 가압되어 여자돼요. SIV가 모두 정지하면 무여자 (그림 2-81).'],
+  PDARTRb: ['PDARTR(b) 시한 연동', 'PDARTR', 'PDARTR이 무여자되고 3분 뒤 닫혀요(시한 연동). 제동 핸들 취거 조건(HCR4(b) · TCR1(b))이면 103선 → PanDN → HCR4(b) → TCR1(b) → PDARTR(b) → 109선 → 각 M\u2032차 PanR(O) · TC차 MCBHR(O) 여자 → Pan 하강. 화면은 3분을 12초로 줄였어요.'],
+  PDARTRN: ['PDARTR 회로차단기', 'PDARTRN', '138선 → PDARTRN → PDARTR 코일 전원 (그림 2-81).'],
+  HCR4b: ['전부차 제어계전기 연동 HCR4(b)', 'Head Control Relay', '제동 핸들을 투입한 전부 운전실에서 HCR이 여자되면 열려요. 제동 핸들을 취거하면 닫힘 → 방전 방지 회로 조건. 눌러서 그 운전실 제동 핸들 투입 · 취거.'],
+  TCR1b81: ['후부차 제어계전기 연동 TCR1(b)', 'Tail Control Relay', '후부 운전실이 되면(TCR 여자) 열려요. 양쪽 운전실 모두 제동 핸들을 취거해야 HCR4(b) · TCR1(b)가 함께 닫혀 Pan 하강 회로가 구성돼요.'],
+  SIVKa81: ['SIV 출력 접촉기 연동 SIVK(a)', 'SIVK', '103선 → PLPN → SIVK(a) → 138선. 그 차의 SIV가 가동(SIVK 투입)되면 닫혀 138선을 가압해요. 전 · 후부 TC차와 T1차에 있어요.'],
+  PLPN81: ['지시등 회로차단기', 'NFB "Pilot Lamp"', '103선 → PLPN → SIVK(a) → 138선 (그림 2-81). 138선은 운전실 SIV등과 PDARTR로 가요.'],
+  MC82: ['주간제어기 (전 · 후진 핸들)', 'Master Controller', '전진(F)이면 103 → MCN → HCR3(a) → MC(F) → 2선. 운전실 교환에서 신 운전실이 전진 위치로 하면 2선 → 도착 운전실 HCR(b) → Dd → MCBHR(O) → 도착 운전실 쪽 MCB 투입 회로가 차단돼요 (2.5.2.2). 눌러서 OFF · 전진.'],
+  HCR2c82: ['전부차 제어계전기 연동 HCR(b)', 'Head Control Relay', '제동 핸들을 취거한 운전실은 HCR 무여자 → HCR(b) 닫힘. 신 운전실 2선 → 도착 운전실 HCR(b) → Dd → MCBHR(O). 제동 핸들을 투입한 운전실은 열려 있어요. 눌러서 그 운전실 제동 핸들 투입 · 취거.'],
+  HCR3c82: ['전부차 제어계전기 연동 HCR3(a)', 'Head Control Relay', '제동 핸들을 투입한 운전실만 닫혀요 → 그 운전실에서만 MCBCS · MC(2선) 취급이 돼요. 눌러서 그 운전실 제동 핸들 투입 · 취거.'],
+});
+function pan81(s) {
+  const p = (s.pan && s.pan[1]) || 0, yh = 392 - p * 50, ym = (yh + 400) / 2, up = p >= 0.98, c = up ? YEL : INK;
+  const cc = s.cat === false ? '#5b636b' : COL.ac;
+  return `<line x1="600" y1="334" x2="880" y2="334" style="stroke:${cc};stroke-width:2.4${s.cat === false ? ';stroke-dasharray:10 6' : ''}"/>`
+    + `<text x="604" y="326" class="tiny" style="fill:${s.cat === false ? RED : cc}">${s.cat === false ? '전차선 단전' : '전차선 AC 25,000V'}</text>`
+    + `<rect x="672" y="400" width="56" height="10" style="fill:#0b0d0f;stroke:${INK};stroke-width:1.4"/>`
+    + `<path d="M700 400 L682 ${ym.toFixed(1)} L700 ${(yh + 5).toFixed(1)} L718 ${ym.toFixed(1)} Z" style="fill:none;stroke:${c};stroke-width:2"/>`
+    + `<path d="M673 ${(yh + 7).toFixed(1)} Q670 ${yh.toFixed(1)} 678 ${yh.toFixed(1)} H722 Q730 ${yh.toFixed(1)} 727 ${(yh + 7).toFixed(1)}" style="fill:none;stroke:${c};stroke-width:3"/>`
+    + `<text x="740" y="396" class="tiny" style="fill:${up ? GRN : p > 0.01 ? YEL : '#8a939b'}">Pan ${up ? '상승' : p > 0.01 ? (s.panDir > 0 ? '상승 중' : '하강 중') : '하강'}</text>`;
+}
+FIGS['81'] = {
+  title: '[그림 2-81] 축전지 방전 방지 회로 (TC-M\u2032-T1-TC)', def: 'park', batV: 100, sect: 'AC', spd: 2, view: [1800, 830],
+  relays: {
+    SIVK_L: { nm: 'SIVK (전부 TC)', ext: 1, t1: '투입 (SIV 가동)', t0: '개방 (SIV 정지)' }, SIVK_T: { nm: 'SIVK (T1)', ext: 1, t1: '투입 (SIV 가동)', t0: '개방 (SIV 정지)' }, SIVK_R: { nm: 'SIVK (후부 TC)', ext: 1, t1: '투입 (SIV 가동)', t0: '개방 (SIV 정지)' },
+    PDARTR_L: { nm: 'PDARTR (전부 TC)', def: 1, offDelay: T3, t1: '여자', t0: '무여자 (3분 지남)' }, PDARTR_R: { nm: 'PDARTR (후부 TC)', def: 1, offDelay: T3, t1: '여자', t0: '무여자 (3분 지남)' },
+    HCR4_L: { nm: 'HCR4 (전부 TC)', ext: 1, t1: '여자 (제동 핸들 투입)', t0: '무여자 (제동 핸들 취거)' }, TCR1_L: { nm: 'TCR1 (전부 TC)', ext: 1, hide: 1 },
+    HCR4_R: { nm: 'HCR4 (후부 TC)', ext: 1, hide: 1 }, TCR1_R: { nm: 'TCR1 (후부 TC)', ext: 1, t1: '여자 (후부 운전실)', t0: '무여자 (제동 핸들 취거)' },
+    PanR: { nm: 'PanR (M\u2032)', keep: 1, def: 1, t1: 'Set', t0: 'Reset' },
+    MCBHR_L: { nm: 'MCBHR (전부 TC)', keep: 1, def: 1, t1: 'Set', t0: 'Reset' }, MCBHR_R: { nm: 'MCBHR (후부 TC)', keep: 1, def: 1, hide: 1, t1: 'Set', t0: 'Reset' },
+  },
+  sc: {
+    park: { n: '유치 중 — 제동 핸들 취거 · 기동 상태 (MCB 투입 · SIV 가동)', rel: { SIVK_L: 1, SIVK_T: 1, SIVK_R: 1 } },
+    cut: { n: '유치 중 전차선 단전 → MCB 차단 · SIV 정지 → 3분 뒤 Pan 하강', rel: { SIVK_L: 1, SIVK_T: 1, SIVK_R: 1 }, go: [[1.5, 'cat:x:0']] },
+    back: { n: '단전 뒤 급전돼도 MCB 재투입 안 됨 → 그대로 방전 방지 동작', rel: { SIVK_L: 1, SIVK_T: 1, SIVK_R: 1 }, go: [[1.5, 'cat:x:0'], [6, 'cat:x:1']] },
+    run: { n: '운행 중 단전 (제동 핸들 투입) → 방전 방지 회로 동작 안 함', rel: { SIVK_L: 1, SIVK_T: 1, SIVK_R: 1, HCR4_L: 1, TCR1_R: 1 }, go: [[1.5, 'cat:x:0']] },
+    one: { n: 'SIV 1개(T1)만 가동 → 138선 가압 → PDARTR 여자 유지', rel: { SIVK_T: 1 }, fault: ['SIV_L', 'SIV_R'] },
+    rec: { n: '방전 방지 동작 뒤 → 제동 핸들 투입 → Pan 상승 → MCB 투입 (다시 기동)', rel: { PanR: 0, MCBHR_L: 0, MCBHR_R: 0 }, cat: 1, pdar: 1, go: [[2, 'hdl:x:1'], [4.5, 'panup:x:1'], [10, 'mcb:x:1']] },
+  },
+  init(s) {
+    s.pan = { 1: s.R.PanR.on ? 1 : 0 }; s.mcb = !s.sc.pdar; s.bat = 100;
+    if (s.sc.pdar) { s.batV = 0; s.dead103 = 1; }
+  },
+  cmd(s, a, id, v) {
+    if (a === 'hdl') { s.R.HCR4_L.on = s.R.TCR1_R.on = v === '1'; if (s.dead103) { s.dead103 = 0; s.batV = 100; } logEv(s, v === '1' ? '전부 운전실 제동 핸들 투입 → HCR4 · 후부 TCR1 여자 → 103선 가압' : '제동 핸들 취거 → HCR4 · TCR1 무여자'); update(s); return true; }
+    if (a === 'panup') { s.R.PanR.on = true; logEv(s, 'PanUS → PanR(C) → PanR Set → Pan 상승'); update(s); return true; }
+    if (a === 'mcb') { s.mcb = true; s.R.MCBHR_L.on = true; logEv(s, 'MCBCS → MCB 투입 → SIV 기동'); update(s); return true; }
+    return false;
+  },
+  act(s, e, how) {
+    if (how !== 'down') return false;
+    const m = /^(HCR4|TCR1)b_(L|R)$/.exec(e.id); if (!m) return false;
+    const L = m[2] === 'L', on = !(L ? s.R.HCR4_L.on : s.R.HCR4_R.on);
+    s.R.HCR4_L.on = L && on; s.R.TCR1_R.on = L && on; s.R.HCR4_R.on = !L && on; s.R.TCR1_L.on = !L && on;
+    if (on && s.dead103) { s.dead103 = 0; s.batV = 100; }
+    logEv(s, on ? `${L ? '왼쪽' : '오른쪽'} TC 제동 핸들 투입 → HCR4 · 반대쪽 TCR1 여자 (b접점 열림)` : '제동 핸들 취거 → HCR4(b) · TCR1(b) 닫힘'); update(s); return true;
+  },
+  tick(s, dt) {
+    const want = s.cat !== false && s.mcb && s.pan[1] >= 0.98 && s.batV > 0;
+    if (s.cat === false && s.mcb) { s.mcb = false; logEv(s, '전차선 단전 → 전체 MCB 차단 (급전돼도 재투입 안 됨)'); }
+    [['L', 'SIV_L'], ['T', 'SIV_T'], ['R', 'SIV_R']].forEach(([k, f]) => { const R = s.R['SIVK_' + k], w = want && !s.fault.has(f); if (R.on !== w) { R.on = w; logEv(s, `${R.nm} ${w ? '투입' : '개방 — SIV 정지'}`); update(s); } });
+    const pv = s.M.E.some(e => (e.id === 'PanV1' || e.id === 'PanV2') && s.cur.has(e) && shownEdge(s, e) === 1), p0 = s.pan[1];
+    s.pan[1] = Math.max(0, Math.min(1, p0 + (pv ? dt / PANUP : -dt / PANDN))); s.panDir = pv ? 1 : -1;
+    if (s.pan[1] !== p0) { this.paint(s); if (s.pan[1] <= 0 && p0 > 0) logEv(s, 'Pan 하강 완료'); if (s.pan[1] >= 0.98 && p0 < 0.98) logEv(s, 'Pan 상승 완료'); }
+    // Pan 하강 → PanR 연동으로 유지되던 103선 가압 회로 차단 (제동 핸들 취거 상태)
+    const hdl = s.R.HCR4_L.on || s.R.HCR4_R.on;
+    if (!s.dead103 && !hdl && !s.R.PanR.on && s.pan[1] <= 0 && s.batV > 0) { s.dead103 = 1; s.batV = 0; logEv(s, 'PanR 연동이 103선 가압 회로 차단 → 축전지 방전 방지'); update(s); }
+    if (s.batV > 0 && !Object.keys(s.R).some(k => /^SIVK/.test(k) && s.R[k].on)) s.bat = Math.max(0, s.bat - dt * 1.2);
+    else if (s.batV > 0) s.bat = Math.min(100, s.bat + dt * 2);
+  },
+  paint(s) { const g = s.root && s.root.querySelector('#ck81pan'); if (g) g.innerHTML = pan81(s); },
+  build(M) {
+    M.defc = COL['103'];
+    [580, 900, 1220].forEach(x => M.deco += dashV(x, 30, 820));
+    [['TC', 290], ['M\u2032', 740], ['T1', 1060], ['TC', 1510]].forEach(([t, x]) => M.deco += tx(x, 40, t, 'lbl b', 'middle'));
+    M.src.push(nd(M, [250, 110]));
+    bus(M, '103', 110, [250, 360, 440, 'J580', 640, 'J900', 1000, 'J1220', 1360, 1440]);
+    bus(M, '138', 430, [380, 440, 'J580', 'J900', 1000, 'J1220', 1360, 1420]);
+    bus(M, '109', 730, [300, 520, 'J580', 700, 'J900', 'J1220', 1280, 1500]);
+    M.deco += tx(256, 104, '103') + tx(1450, 104, '103') + tx(470, 424, '138') + tx(1300, 424, '138') + tx(330, 724, '109') + tx(1460, 724, '109');
+    M.deco += tx(374, 434, '← SIV등', 'tiny dim', 'end') + tx(1426, 434, 'SIV등 →', 'tiny dim');
+    // 양쪽 TC (오른쪽은 좌우 대칭)
+    [['L', false], ['R', true]].forEach(([k, mir]) => {
+      const X = x => mir ? 1800 - x : x, P = (x, y) => [X(x), y], an = mir ? 'end' : 'start', an2 = mir ? 'start' : 'end';
+      // 102 → BatKN1 → PanDS → 109
+      M.src.push(nd(M, P(40, 60)));
+      Cp(M, 'nfb', 'BatKN1_' + k, P(40, 60), P(40, 170), { ln: '102', at: 115, lab: 'BatKN1', click: 1, dk: 'BatKN1', rot: 1 });
+      W(M, P(40, 170), P(40, 190), '102');
+      Cp(M, 'pb', 'PanDS_' + k, P(40, 190), P(130, 190), { ln: '109', lab: 'PanDS', click: 1, dk: 'PanDS', lp: [0, -26, 'middle'] });
+      W(M, P(130, 190), P(300, 190), '109'); W(M, P(300, 190), P(300, 300), '109'); W(M, P(300, 300), P(300, 650), '109'); W(M, P(300, 650), P(300, 730), '109');
+      M.deco += tx(X(48), 56, '102', 'tiny', an);
+      // 103 → PanDN → EPanDS → 109 / → HCR4(b) → TCR1(b) → PDARTR(b) → 109
+      Cp(M, 'nfb', 'PanDN_' + k, P(360, 110), P(360, 230), { at: 170, lab: 'PanDN', click: 1, dk: 'PanDN', rot: 1 });
+      W(M, P(360, 230), P(360, 300), '103');
+      Cp(M, 'pb', 'EPanDS_' + k, P(360, 300), P(300, 300), { ln: '109', grp: 'EPanDS_' + k, latch: 1, lab: 'EPanDS', click: 1, dk: 'EPanDS', lp: [0, -26, 'middle'] });
+      W(M, P(360, 300), P(360, 330), '103');
+      Cp(M, 'c', 'HCR4b_' + k, P(360, 330), P(360, 410), { ln: '103', rel: 'HCR4_' + k, nc: 'b', lab: 'HCR4', dk: 'HCR4b', click: 'HCR4_' + k, rot: 1 });
+      W(M, P(360, 410), P(360, 450), '103');
+      Cp(M, 'c', 'TCR1b_' + k, P(360, 450), P(360, 530), { ln: '103', rel: 'TCR1_' + k, nc: 'b', lab: 'TCR1', dk: 'TCR1b81', click: 'TCR1_' + k, rot: 1 });
+      W(M, P(360, 530), P(360, 560), '103');
+      Cp(M, 'c', 'PDARTRb_' + k, P(360, 560), P(360, 640), { ln: '109', rel: 'PDARTR_' + k, nc: 'b', lab: 'PDARTR', dk: 'PDARTRb', rot: 1 });
+      M.deco += tx(X(368), 660, '시한 3분', 'tiny yel', an);
+      W(M, P(360, 640), P(300, 650), '109', [P(360, 650)]);
+      M.deco += tx(X(292), 260, '109', 'tiny', an2);
+      // 103 → PLPN → SIVK(a) → 138 → PDARTRN → PDARTR
+      Cp(M, 'nfb', 'PLPN_' + k, P(440, 110), P(440, 220), { at: 165, lab: 'PLPN', click: 1, dk: 'PLPN81', rot: 1 });
+      W(M, P(440, 220), P(440, 260), '103');
+      Cp(M, 'c', 'SIVKa_' + k, P(440, 260), P(440, 340), { ln: '138', rel: 'SIVK_' + k, nc: 'a', lab: 'SIVK', dk: 'SIVKa81', rot: 1 });
+      W(M, P(440, 340), P(440, 430), '138');
+      W(M, P(440, 430), P(440, 460), '138');
+      Cp(M, 'nfb', 'PDARTRN_' + k, P(440, 460), P(440, 560), { ln: '138', at: 510, lab: 'PDARTRN', click: 1, dk: 'PDARTRN', rot: 1 });
+      W(M, P(440, 560), P(440, 580), '138');
+      Cp(M, 'coil', 'PDARTRc_' + k, P(440, 580), P(440, 660), { ln: '138', rel: 'PDARTR_' + k, lab: 'PDARTR', dk: 'PDARTR', rot: 1 });
+      W(M, P(440, 660), P(440, 680), '100'); GND(M, P(440, 680));
+      // 109 → Dd → MCBHR(O)
+      Cp(M, 'd', 'DdHR_' + k, P(520, 730), P(520, 680), { ln: '109', lab: 'Dd', dk: 'Dd', rot: 1 });
+      W(M, P(520, 680), P(520, 660), '109');
+      Cp(M, 'coil', 'MCBHRO_' + k, P(520, 660), P(520, 580), { ln: '109', rel: 'MCBHR_' + k, kr: 'O', lab: 'MCBHR(O)', dk: 'MCBHRO', rot: 1 });
+      W(M, P(520, 580), P(520, 560), '100'); W(M, P(520, 560), P(556, 600), '100', [P(556, 560)]); GND(M, P(556, 600));
+    });
+    // M′: 103 → PanVN → PanR(a) → PanV1 · 2 / 109 → PanR(O)
+    Cp(M, 'nfb', 'PanVN', [640, 110], [640, 220], { at: 165, lab: 'PanVN', click: 1, dk: 'PanVN', rot: 1 });
+    W(M, [640, 220], [640, 260], '103');
+    Cp(M, 'c', 'PanRv', [640, 260], [710, 260], { rel: 'PanR', nc: 'a', lab: 'PanR', dk: 'PanRk', click: 'PanR' });
+    W(M, [710, 260], [740, 260], '103'); W(M, [740, 260], [740, 220], '103');
+    Cp(M, 'coil', 'PanV1', [740, 220], [820, 220], { lab: 'PanV1', dk: 'PanV' });
+    Cp(M, 'coil', 'PanV2', [740, 260], [820, 260], { lab: 'PanV2', dk: 'PanV', lp: [0, 30, 'middle'] });
+    W(M, [820, 220], [850, 220], '100d4'); W(M, [850, 220], [850, 260], '100d4'); W(M, [820, 260], [850, 260], '100d4'); W(M, [850, 260], [850, 290], '100d4'); GND(M, [850, 290]);
+    W(M, [700, 730], [700, 640], '109');
+    Cp(M, 'coil', 'PanRO', [700, 640], [780, 640], { ln: '109', rel: 'PanR', kr: 'O', lab: 'PanR(O)', dk: 'PanRO' });
+    W(M, [780, 640], [820, 640], '100'); W(M, [820, 640], [820, 680], '100'); GND(M, [820, 680]);
+    M.deco += `<path d="M675 274 V600 H740 V622" style="fill:none;stroke:#8a939b;stroke-width:1.1;stroke-dasharray:3 4"/>`;
+    M.deco += `<g id="ck81pan"></g>`;
+    // T1: 103 → PLPN → SIVK(a) → 138
+    Cp(M, 'nfb', 'PLPN_T', [1000, 110], [1000, 220], { at: 165, lab: 'PLPN', click: 1, dk: 'PLPN81', rot: 1 });
+    W(M, [1000, 220], [1000, 260], '103');
+    Cp(M, 'c', 'SIVKa_T', [1000, 260], [1000, 340], { ln: '138', rel: 'SIVK_T', nc: 'a', lab: 'SIVK', dk: 'SIVKa81', rot: 1 });
+    W(M, [1000, 340], [1000, 430], '138');
+    LNALL(M);
+  },
+  meter(s) {
+    const R = s.R, nS = ['L', 'T', 'R'].filter(k => R['SIVK_' + k].on).length;
+    const pd = ['L', 'R'].map(k => R['PDARTR_' + k]).find(r => r.pend && !r.pend.want);
+    const left = pd ? Math.min(T3, Math.max(0, pd.pend.at - s.T)) : 0, real = Math.round(left * 180 / T3);
+    const pdt = pd ? `<tspan style="fill:${YEL}">시한 진행 — 남은 ${Math.floor(real / 60)}분 ${real % 60}초 (화면 ${left.toFixed(0)}초)</tspan>` : R.PDARTR_L.on || R.PDARTR_R.on ? `<tspan style="fill:${GRN}">여자</tspan>` : `<tspan style="fill:${RED}">무여자 → b접점 닫힘</tspan>`;
+    const b = s.dead103 ? `<tspan style="fill:${GRN}">103선 차단 — 방전 방지</tspan>` : nS ? `<tspan style="fill:${GRN}">충전 중</tspan>` : `<tspan style="fill:${RED}">방전 중 ${s.bat.toFixed(0)}%</tspan>`;
+    return `전차선 ${s.cat === false ? `<tspan style="fill:${RED}">단전</tspan>` : '급전'} · MCB ${s.mcb ? '투입' : `<tspan style="fill:${RED}">차단</tspan>`} · SIV ${nS}/3 가동 · PDARTR ${pdt} · 축전지 ${b}`;
+  },
+};
+
+/* =========================================================
+   2.5.2 운전실 교환 — 그림 2-52 MCB 전체 회로 + 신(新) 운전실 TC (그림 2-82 대신)
+   왼쪽 TC = 도착 운전실, 오른쪽 TC = 신 운전실. 그림 2-64 차단 회로 자리는 신 운전실로 바꾸고, MCB 차단은 동작만 반영.
+   ========================================================= */
+function tcCab(M, ox, sf) {
+  const P = (x, y) => [x + ox, y], X = x => x + ox, I = n => n + sf, r = n => n + sf;
+  Cp(M, 'nfb', I('MCN'), P(60, 70), P(60, 200), { at: 135, lab: 'MCN', click: 1, dk: 'MCN' });
+  W(M, P(60, 200), P(60, 250), '103'); W(M, P(60, 250), P(60, 330), '103'); W(M, P(60, 330), P(60, 560), '103');
+  W(M, P(60, 250), P(90, 250), '103');
+  Cp(M, 'c', I('HCR3a'), P(90, 250), P(160, 250), { rel: r('HCR3'), nc: 'a', lab: 'HCR3', click: r('HCR3'), dk: 'HCR3c82' });
+  W(M, P(160, 250), P(190, 250), '103'); W(M, P(190, 250), P(220, 250), '103');
+  Cp(M, 'c', I('MCc'), P(220, 250), P(320, 250), { ln: '2', rel: r('MC'), nc: 'a', lab: 'MC', dk: 'MC82', click: r('MC'), lp: [0, -30, 'middle'] });
+  M.deco += `<rect x="${X(206)}" y="214" width="128" height="56" style="fill:none;stroke:#8a939b;stroke-width:1.1;stroke-dasharray:3 3"/>` + tx(X(270), 266, 'F N OFF R', 'tiny dim', 'middle');
+  W(M, P(320, 250), P(400, 250), '2'); W(M, P(400, 250), P(400, 175), '2'); M.deco += tx(X(380), 244, '2', 'tiny', 'middle');
+  W(M, P(400, 250), P(400, 360), '2');
+  Cp(M, 'c', I('HCR2b'), P(400, 360), P(400, 410), { ln: '2', rel: r('HCR2'), nc: 'b', lab: 'HCR', dk: 'HCR2c82', click: r('HCR2') });
+  W(M, P(400, 410), P(400, 490), '2b'); W(M, P(400, 490), P(230, 490), '2b'); M.deco += tx(X(408), 470, '2b');
+  Cp(M, 'd', I('Dd2b'), P(230, 490), P(230, 560), { ln: '2b', lab: 'Dd', dk: 'Dd', lp: [-16, 5, 'end'] });
+  W(M, P(60, 330), P(220, 330), '1');
+  Cp(M, 'c', I('MCBHRa'), P(220, 330), P(290, 330), { ln: '1', rel: r('MCBHR'), nc: 'a', lab: 'MCBHR', dk: 'MCBHRc' });
+  W(M, P(290, 330), P(310, 330), '1d');
+  Cp(M, 'pb', I('EPanDS_b'), P(310, 330), P(380, 330), { ln: '1e', nc: 'b', grp: I('EPanDS'), latch: 1, lab: 'EPanDS', click: 1, dk: 'EPanDS', lp: [0, -34, 'middle'] });
+  W(M, P(380, 330), P(440, 330), '1e');
+  Cp(M, 'ads', I('ADS_AC'), P(440, 330), P(500, 305), { ln: '7', grp: I('ADS'), pos: 'AC', tp: [8, -4] });
+  Cp(M, 'ads', I('ADS_DC'), P(440, 330), P(500, 355), { ln: '8', grp: I('ADS'), pos: 'DC', lab: 'ADS', click: 1, dk: 'ADS', box: [X(428), 290, 96, 80], lp: [0, -60, 'middle'], tp: [8, 14] });
+  W(M, P(500, 305), P(530, 105), '7', [P(530, 305)]);
+  W(M, P(500, 355), P(560, 140), '8', [P(560, 355)]);
+  M.deco += tx(X(120), 324, '1') + tx(X(300), 322, '1d', 'tiny', 'middle') + tx(X(420), 322, '1e', 'tiny', 'middle');
+  W(M, P(190, 250), P(190, 430), '103');
+  Cp(M, 'pb', I('MCBCS'), P(190, 430), P(250, 430), { ln: '1b', lab: 'MCBCS', click: 1, dk: 'MCBCS' });
+  W(M, P(250, 430), P(280, 430), '1b'); M.deco += tx(X(265), 422, '1b', 'tiny', 'middle');
+  Cp(M, 'coil', I('MCBHR_C'), P(280, 430), P(360, 430), { ln: '1b', rel: r('MCBHR'), kr: 'C', lab: 'MCBHR(C)', dk: 'MCBHRC' });
+  W(M, P(360, 430), P(620, 560), '100a', [P(620, 430)]);
+  W(M, P(60, 560), P(90, 560), '103');
+  Cp(M, 'pb', I('MCBOS'), P(90, 560), P(160, 560), { lab: 'MCBOS', click: 1, dk: 'MCBOS' });
+  Cp(M, 'd', I('DdOS'), P(160, 560), P(210, 560), { lab: 'Dd', dk: 'Dd', lp: [0, 26, 'middle'] });
+  W(M, P(210, 560), P(230, 560), '103'); W(M, P(230, 560), P(250, 560), '103');
+  Cp(M, 'c', I('MCBHRo'), P(250, 560), P(320, 560), { rel: r('MCBHR'), nc: 'a', lab: 'MCBHR', dk: 'MCBHRc' });
+  W(M, P(320, 560), P(340, 560), '103');
+  Cp(M, 'coil', I('MCBHR_O'), P(340, 560), P(420, 560), { rel: r('MCBHR'), kr: 'O', lab: 'MCBHR(O)', dk: 'MCBHRO' });
+  W(M, P(420, 560), P(620, 560), '100a'); W(M, P(620, 560), P(620, 600), '100a'); GND(M, P(620, 600)); M.deco += tx(X(628), 590, '100a');
+  M.deco += `<path d="M${X(320)} 440 V520 H${X(285)} V548 M${X(255)} 342 V400 H${X(320)} V414" style="fill:none;stroke:#8a939b;stroke-width:1.1;stroke-dasharray:3 4"/>`;
+  M.src.push(nd(M, P(30, 660)));
+  W(M, P(30, 660), P(70, 660), '102');
+  Cp(M, 'pb', I('PanDS'), P(70, 660), P(140, 660), { ln: '109', lab: 'PanDS', click: 1, dk: 'PanDS' });
+  W(M, P(140, 660), P(250, 660), '109'); W(M, P(250, 660), P(680, 660), '109');
+  Cp(M, 'd', I('Dd109'), P(250, 660), P(250, 560), { ln: '109', lab: 'Dd', dk: 'Dd', lp: [10, 5, 'start'], at: 615 });
+  M.deco += tx(X(28), 650, '102선', 'tiny', 'start') + tx(X(180), 652, '109') + tx(X(560), 652, '109');
+}
+const OX82 = 1880;
+const A82 = { HCR3: 1, HCR2: 1, MC: 1 }, D82 = { HCR3: 0, HCR2: 0, MC: 0 };
+const R82 = (...o) => Object.assign({}, ON52, ...o);
+FIGS['82'] = Object.assign({}, FIGS['52'], {
+  title: '2.5.2 운전실 교환 — 그림 2-52 MCB 투입 회로에 신(新) 운전실 TC를 붙임 (그림 2-82 대신)', def: 'arr', view: [2600, 1200],
+  relays: Object.assign({}, FIGS['52'].relays, {
+    HCR3: { nm: 'HCR (도착 운전실)', ext: 1, def: 1, t1: '여자 (제동 핸들 투입)', t0: '무여자 (제동 핸들 취거)' }, HCR2: { nm: 'HCR2 (도착)', ext: 1, def: 1, hide: 1 },
+    MC: { nm: 'MC (도착)', ext: 1, t1: '전진 (F)', t0: 'OFF' }, MCBHR: { nm: 'MCBHR (도착)', keep: 1, t1: 'Set', t0: 'Reset' },
+    HCR3n: { nm: 'HCR (신 운전실)', ext: 1, t1: '여자 (제동 핸들 투입)', t0: '무여자 (제동 핸들 취거)' }, HCR2n: { nm: 'HCR2 (신)', ext: 1, hide: 1 },
+    MCn: { nm: 'MC (신)', ext: 1, t1: '전진 (F)', t0: 'OFF' }, MCBHRn: { nm: 'MCBHR (신)', keep: 1, t1: 'Set', t0: 'Reset' },
+  }),
+  sc: {
+    arr: { n: '종착역 도착 직후 — 도착 운전실에서 MCB 투입 중 (신 운전실 제동 핸들 없음)', ads: 'AC', sect: 'AC', rel: R82(A82) },
+    seq: { n: '정상 순서 — 도착: MC OFF → 제동 핸들 취거 / 신: 제동 핸들 투입 → ADS 확인 → MCBCS → 전진', ads: 'AC', sect: 'AC', rel: R82(A82), go: [[1.5, 'mc:A:0'], [3.5, 'hdl:A:0'], [6.5, 'hdl:N:1'], [8.5, 'note:ADS:1'], [10, 'pb:MCBCSn:2.4'], [15.5, 'mc:N:1']] },
+    wrong: { n: '잘못된 순서 — 신 운전실에서 MCBCS 전에 전진 → 도착 쪽 MCB 차단 → MCBCS로 재투입', ads: 'AC', sect: 'AC', rel: R82(A82), go: [[1.5, 'mc:A:0'], [3.5, 'hdl:A:0'], [6.5, 'hdl:N:1'], [9, 'mc:N:1'], [17, 'pb:MCBCSn:2.4']] },
+    d1: { n: '교환 중 단전 → 3분 뒤 축전지 방전 방지 동작 → 신: 제동 핸들 → Pan 상승 → MCBCS', ads: 'AC', sect: 'AC', rel: R82(D82), go: [[1.5, 'cat:x:0'], [7, 'pdar:x:1'], [11, 'cat:x:1'], [13, 'hdl:N:1'], [15, 'pan:x:1'], [21, 'pb:MCBCSn:2.4'], [27, 'mc:N:1']] },
+    d2: { n: '교환 중 단전 → MCB만 차단 → 신: 제동 핸들 → 전진 → MCBCS (바른 재투입)', ads: 'AC', sect: 'AC', rel: R82(D82), go: [[1.5, 'cat:x:0'], [7, 'cat:x:1'], [10.5, 'hdl:N:1'], [12.5, 'mc:N:1'], [22, 'pb:MCBCSn:2.4']] },
+    d3: { n: '교환 중 단전 → MCBCS 먼저 → MCBR2 여자 그대로라 투입 안 됨', ads: 'AC', sect: 'AC', rel: R82(D82), go: [[1.5, 'cat:x:0'], [7, 'cat:x:1'], [10.5, 'hdl:N:1'], [12.5, 'pb:MCBCSn:2.4'], [18, 'mc:N:1'], [23, 'pb:MCBOSn:2'], [28, 'pb:MCBCSn:2.4']] },
+  },
+  init(s) { s.st.MCBN1 = s.st.MCBN2 = true; FIGS['52'].init(s); s.pdn = false; },
+  cmd(s, a, id, v) {
+    const N = id === 'N';
+    if (a === 'hdl') {
+      const on = v === '1'; s.R[N ? 'HCR3n' : 'HCR3'].on = s.R[N ? 'HCR2n' : 'HCR2'].on = on;
+      if (on && s.dead103) { s.dead103 = 0; s.batV = 100; logEv(s, '제동 핸들 투입 → 103선 다시 가압'); }
+      logEv(s, `${N ? '신' : '도착'} 운전실 제동 핸들 ${on ? '투입 → HCR 여자 (운전실 선택)' : '취거 → HCR 무여자 (MCBHR은 Set 유지)'}`); update(s); return true;
+    }
+    if (a === 'mc') { const on = v === '1'; s.R[N ? 'MCn' : 'MC'].on = on; logEv(s, `${N ? '신' : '도착'} 운전실 전 · 후진 핸들 ${on ? '전진 (F) → 2선 가압' : 'OFF → MC Key 취거'}`); update(s); return true; }
+    if (a === 'note') { logEv(s, '신 운전실 ADS 위치 확인 (AC)'); return true; }
+    if (a === 'pdar') {
+      s.pdn = true; ['MCBHR', 'MCBHRn'].forEach(k => { s.R[k].on = false; s.R[k].pend = null; });
+      logEv(s, 'PDARTR 3분 → 109선 → PanR(O) · MCBHR(O) → Pan 하강');
+      s.ev.push({ at: s.T + 1.5, fn: () => { s.dead103 = 1; s.batV = 0; logEv(s, '103선 차단 → 출입문 닫힘 (축전지 방전 방지)'); update(s); } });
+      update(s); return true;
+    }
+    if (a === 'pan') { s.pdn = false; logEv(s, 'PanUS → Pan 상승'); update(s); return true; }
+    return FIGS['52'].cmd(s, a, id, v);
+  },
+  act(s, e, how) {
+    if (how !== 'down') return false;
+    const m = /^(HCR3a|HCR2b)(n?)$/.exec(e.id); if (!m) return false;
+    runCmd(s, `hdl:${m[2] ? 'N' : 'A'}:${s.R[m[2] ? 'HCR3n' : 'HCR3'].on ? 0 : 1}`); return true;
+  },
+  tick(s) {
+    const c0 = s.cat; s.cat = s.cat !== false && !s.pdn; FIGS['52'].tick(s); s.cat = c0;
+    // 그림 2-64 차단 회로는 그리지 않음: MCBR1 무여자 → MCB-T → MCB 차단 (동작만 반영)
+    if (s.R.MCB.on && !s.R.MCBR1.on && !s.R.MCBR1.pend && !s.tripEv) {
+      s.tripEv = 1; s.ev.push({ at: s.T + 0.4, fn: () => { s.tripEv = 0; if (s.R.MCB.on && !s.R.MCBR1.on) { s.R.MCB.on = false; s.R.MCB.pend = null; logEv(s, 'MCBR1 무여자 → MCBR1(b) → MCB-T 여자 → MCB 차단'); update(s); } } });
+    }
+  },
+  build(M) {
+    FIGS['52'].build(M);
+    // 그림 2-64 차단 회로 자리(x ≥ 1800)를 비우고 신 운전실 TC를 그림
+    const far = k => k && M.N[k] && M.N[k][0] >= 1800;
+    M.E = M.E.filter(e => !(far(e.a) || far(e.b)));
+    [...M.gnd].forEach(k => { if (far(k)) M.gnd.delete(k); });
+    M.deco = M.deco.replace(/<(text|rect|line)\b[^>]*\bx1?="(\d+(?:\.\d+)?)"[^>]*?(\/>|>[^<]*<\/\1>)/g, (t, tag, x) => +x >= 1800 ? '' : t)
+      .replace(/<path d="M(\d+)[^"]*"[^>]*\/>/g, (t, x) => +x >= 1800 ? '' : t)
+      .replace('>TC<', '>TC — 도착 운전실<');
+    M.E.forEach(e => { if (e.id === 'MCc') { e.click = 'MC'; e.dk = 'MC82'; } if (e.id === 'HCR2b') { e.click = 'HCR2'; e.dk = 'HCR2c82'; e.lab = 'HCR'; } if (e.id === 'HCR3a') e.dk = 'HCR3c82'; });
+    M.deco += dashV(1830, 30, 1190) + tx(OX82 + 350, 40, 'TC — 신(新) 운전실', 'lbl b', 'middle');
+    bus(M, '103', 70, [714, 'J1830', OX82 + 60]);
+    bus(M, '7', 105, [1790, 'J1830', OX82 + 530]);
+    bus(M, '8', 140, [1790, 'J1830', OX82 + 560]);
+    bus(M, '2', 175, [1790, 'J1830', OX82 + 400]);
+    tcCab(M, OX82, 'n');
+    LNALL(M);
+  },
+  meter(s) {
+    const R = s.R, cab = (h, mc, hr) => `제동 핸들 ${R[h].on ? '<tspan style="fill:' + GRN + '">투입</tspan>' : '취거'} · MC ${R[mc].on ? '<tspan style="fill:' + YEL + '">전진</tspan>' : 'OFF'} · MCBHR ${R[hr].on ? '<tspan style="fill:' + GRN + '">Set</tspan>' : 'Reset'}`;
+    return `도착 [${cab('HCR3', 'MC', 'MCBHR')}]  신 [${cab('HCR3n', 'MCn', 'MCBHRn')}]  · 전차선 ${s.cat === false ? `<tspan style="fill:${RED}">단전</tspan>` : '급전'}${s.pdn ? ' · Pan 하강' : ''}${s.dead103 ? ` · <tspan style="fill:${RED}">103선 무가압</tspan>` : ''} · MCB ${R.MCB.on ? `<tspan style="fill:${GRN}">투입</tspan>` : `<tspan style="fill:${RED}">차단</tspan>`} · MCBR2 ${R.MCBR2.on ? '여자' : '무여자'}`;
+  },
+});
+Object.assign(window.OVCTL, {
+  ck81: { scene: 'ck81', label: '상황', def: 'park', opts: [['park', '유치 중 (처음)'], ['cut', '유치 중 단전'], ['back', '단전 뒤 급전'], ['run', '운행 중 단전'], ['one', 'SIV 1개만 가동'], ['rec', '다시 기동']] },
+  ck82: { scene: 'ck82', label: '운전실 교환', def: 'arr', opts: [['arr', '도착 직후 (처음)'], ['seq', '정상 순서'], ['wrong', 'MCBCS 전에 전진']] },
+  ck82c: { scene: 'ck82', label: '교환 중 단전', def: '-', opts: [['d1', '방전 방지 동작'], ['d2', 'MCB 차단 · 바른 재투입'], ['d3', 'MCBCS 먼저 (투입 안 됨)']] },
+});
+['ck82', 'ck82c'].forEach(k => { const o = OVCTL[k]; if (k !== 'ck82') Object.defineProperty(o, 'def', { get: () => { const S = window.__S; return (S && S.ck82) || 'arr'; } }); o.live = (v, S) => { S.ck82 = v; if (k !== 'ck82') delete S[k]; return false; }; });
+
+['22', '23', '24', '29', '33', '36', '41', '42', '43', '52', '58', '66', '81', '82', 's44', 's411', 'a36', 'a40', 'a41', 'a42', 'a45', 'a46', 'a46w', 'a47', 'a48', 'a49', 'a54', 'a57', 'a60'].forEach(fk => { SC['ck' + fk] = { cams: { full: [800, 380, 1600] }, sigx: S => V(S, 'ck' + fk), build: S => render(fk, V(S, 'ck' + fk)) }; });
 const SET = (fk, sk, c) => { const o = { ['ck' + fk]: sk }; Object.defineProperty(o, 'ckc', { enumerable: true, get: () => `${fk}:${sk}|${c}|${Math.random().toString(36).slice(2, 7)}` }); return o; };
 TABS.splice(TABS.findIndex(t => t.id === 'car') + 1, 0, { id: 'ckt', code: 'CKT', name: '회로도' });
 // ---- ATC (신호 탭, ATS 회로도 다음) ----
@@ -4452,6 +4736,34 @@ const ATCT2 = [
     ] },
 ];
 { const i = TOPICS.findIndex(t => t.id === 'cka42'); TOPICS.splice(i < 0 ? TOPICS.length : i + 1, 0, ...ATCT2); }
+TOPICS.push(
+  { id: 'ck81', tab: 'ckt', ic: 'BAT', name: '축전지 방전 방지 회로 (그림 2-81)', scene: 'ck81', ctl: ['ov_ck81', 'ov_ckspd', 'ov_ckrst'], pins: [], no3d: true,
+    steps: [
+      { at: [1300, 640], set: SET('81', 'park', 'reset'), cap: '<b>왜 필요해?</b> 제동 핸들을 빼고(취거) 기동된 채로 차량을 세워 둔(유치) 상태에서 전차선이 끊기면 → MCB 차단 → <b>SIV 정지 → 축전지 충전 불능</b>. 그런데 Pan은 올라가 있어 103선은 계속 가압 → <b>축전지가 계속 방전</b> → 일정 전압 아래면 운행 불능!', dur: 11000, focus: [] },
+      { at: [1300, 640], set: SET('81', 'park', 'none'), cap: '<b>전원 공급</b>: 전 · 후부 TC차 · T1차 <b>103선 → PLPN → SIVK(a) → 138선</b> → TC차 <b>138선 → PDARTRN → PDARTR</b> 여자. SIV가 <b>1개만 기동</b>되어 있어도 138선이 가압되어 PDARTR은 여자돼요.', dur: 10000, focus: [] },
+      { at: [1300, 640], set: SET('81', 'cut', 'none'), cap: '① 유치 중 <b>전차선 단전</b> → 전체 MCB 차단 → SIV 정지 → <b>SIVK 무여자</b> → SIVK(a) 열림 → 138선 무가압 → <b>PDARTR 무여자</b>. 이제 <b>시한 3분</b> 시작 (화면 12초).', dur: 12000, focus: [] },
+      { at: [1300, 640], set: SET('81', 'cut', 'none'), cap: '② 3분 뒤 <b>PDARTR(b)</b> 닫힘 → <b>103선 → PanDN → HCR4(b) → TCR1(b) → PDARTR(b) → 109선</b> → 각 M\u2032차 <b>PanR(O)</b> 여자 + TC차 109선 → Dd → <b>MCBHR(O)</b> 여자. HCR4(b) · TCR1(b)는 <b>제동 핸들 취거</b> 상태라야 닫혀 있어요.', dur: 14000, focus: [] },
+      { at: [1300, 640], set: SET('81', 'cut', 'none'), cap: '③ PanR Reset → <b>PanVN → PanR(a) → PanV1 · 2</b> 무여자 → <b>Pan 하강</b> → PanR 연동으로 유지되던 <b>103선 가압 회로 차단</b> → 축전지 방전 방지!', dur: 10000, focus: [] },
+      { at: [1300, 640], set: SET('81', 'back', 'none'), cap: '단전 뒤 곧 급전돼도 <b>MCB는 다시 투입되지 않아요</b> → SIV는 계속 정지 → 3분 뒤 똑같이 Pan 하강.', dur: 12000, focus: [] },
+      { at: [1300, 640], set: SET('81', 'run', 'none'), cap: '<b>조건</b>: 제동 핸들이 투입된 운행 중이면 전부 <b>HCR4(b)</b> · 후부 <b>TCR1(b)</b>가 열려 있어 → <b>운행 중 단전에는 동작하지 않아요</b>. 그림의 HCR4 · TCR1을 눌러 제동 핸들 투입 · 취거를 바꿔 볼 수 있어요.', dur: 12000, focus: [] },
+      { at: [1300, 640], set: SET('81', 'one', 'none'), cap: 'SIV가 <b>T1차 1개만</b> 가동해도 T1 SIVK(a) → 138선 가압 → 양쪽 TC <b>PDARTR 여자 유지</b> → 방전 방지 회로가 동작하지 않아요 (충전이 되니까).', dur: 10000, focus: [] },
+      { at: [1300, 640], set: SET('81', 'rec', 'none'), cap: '방전 방지가 동작한 뒤에는: <b>제동 핸들 투입</b> → 103선 가압 → <b>Pan 상승</b>(PanUS) → <b>MCB 투입</b>(MCBCS) → SIV 기동 → 138선 → PDARTR 다시 여자.', dur: 13000, focus: [] },
+      { at: [1300, 640], set: SET('81', 'park', 'none'), cap: '<b>참고 (2.5.1 (3))</b>: 운행 중 <b>장시간 단전</b>으로 서서 기다릴 때는 <b>EOCN</b>을 투입해 열차 무선전화 · 객실 비상등(방공등) · 방송 장치만 쓰게 하고, Pan 하강 · 제동 핸들 취거로 <b>축전지 사용을 최소화</b>해요.', dur: 11000, focus: [] },
+    ] },
+  { id: 'ck82', tab: 'ckt', ic: 'CAB', name: '운전실 교환 · 교환 중 단전 (2.5.2 · MCB 전체 회로)', scene: 'ck82', ctl: ['ov_ck82', 'ov_ck82c', 'ov_ckspd', 'ov_ckrst'], pins: [], no3d: true,
+    steps: [
+      { at: [1250, 640], set: SET('82', 'arr', 'reset'), cap: '종착역 도착 직후. <b>왼쪽 TC = 도착 운전실</b>, 가운데 M\u2032 MCB 투입 회로(그림 2-52), <b>오른쪽 TC = 신(新) 운전실</b>. 손님이 타고 내리는 동안 <b>MCB는 계속 투입</b>돼 있어야 해요 (객실 서비스 전원).', dur: 10000, focus: [] },
+      { at: [1250, 640], set: SET('82', 'seq', 'none'), cap: '<b>도착 운전실</b>: ① 전 · 후진 핸들 <b>OFF</b> (103 → MCN → HCR3(a) → MC(OFF), 2선 무가압) → MC Key 취거 → ② <b>제동 핸들 취거</b> → HCR 무여자. 그래도 <b>MCBHR(C)는 유지 계전기</b>라 Set 그대로 → 103 → MCN → MCBHR(a) → ADS(AC) → <b>7선</b> → 각 M\u2032 ADAN → MCBR1 · MCBR2 여자 유지.', dur: 14000, focus: [] },
+      { at: [1250, 640], set: SET('82', 'seq', 'none'), cap: '<b>신 운전실</b>: ③ <b>제동 핸들 투입</b> → 운전실 선택 완료 ④ <b>ADS 위치 확인</b> ⑤ <b>MCBCS</b> → 103 → MCN → HCR3(a) → MCBCS → 100a → 신 <b>MCBHR(C)</b> 여자 → 신 운전실에서도 7선 가압 → <b>양쪽에서 동시에 MCB 투입 회로</b>.', dur: 14000, focus: [] },
+      { at: [1250, 640], set: SET('82', 'seq', 'none'), cap: '⑥ MC Key 삽입 → <b>전 · 후진 핸들 전진</b> → 신 103 → MCN → HCR3(a) → MC(F) → <b>2선</b> → <b>도착 운전실 HCR(b)</b> → Dd → <b>MCBHR(O)</b> → 도착 쪽 MCBHR(a) 열림 → <b>도착 운전실 쪽 MCB 투입 회로 차단</b>. MCB는 끊기지 않고 교환 완료!', dur: 14000, focus: [] },
+      { at: [1250, 640], set: SET('82', 'wrong', 'none'), cap: '<b>잘못된 순서</b>: 신 운전실에서 MCBCS <b>전에</b> 전진 → 2선이 도착 쪽 MCBHR을 Reset → 7선 무가압 → MCBR1 · 2 무여자 → <b>MCB 차단</b> (승객 불편). 이때는 MCBCS로 <b>MCB를 재투입</b>해야 해요.', dur: 30000, focus: [] },
+      { at: [1250, 640], set: SET('82', 'd1', 'none'), cap: '<b>교환 중 단전 ①</b> 양쪽 제동 핸들이 빠진 상태라 <b>축전지 방전 방지 회로(그림 2-81)</b>가 3분 뒤 동작 → <b>Pan 하강 · 103선 차단 → 출입문 닫힘</b>. 급전 확인 뒤 신 운전실에서 <b>제동 핸들 투입 → Pan 상승 → MCB 투입</b>. 출입문이 먼저면 제동 핸들 투입 → 출입문 개방 → 기동 순서.', dur: 38000, focus: [] },
+      { at: [1250, 640], set: SET('82', 'd2', 'none'), cap: '<b>교환 중 단전 ② MCB만 차단</b>: 단전 → MCBR1 무여자 → MCB 차단. 이때 <b>MCBR2는 자기 유지로 여자</b> 그대로(도착 쪽 7선). 바른 순서: <b>제동 핸들 투입 → 전 · 후진 핸들 전진</b>(2선으로 도착 쪽 MCBR2 회로 차단) <b>→ MCBCS</b> → MCB 투입.', dur: 33000, focus: [] },
+      { at: [1250, 640], set: SET('82', 'd3', 'none'), cap: '<b>MCBCS를 먼저</b> 누르면: MCBR1은 여자되지만 <b>MCBR2가 여자 그대로</b> → MCB-C 회로의 MCBR2(b)가 열려 <b>MCB 투입 안 됨</b>. 화면은 그 뒤 전진 → MCBOS → MCBCS로 풀어 봤어요 (MCBOS로 푸는 부분은 회로를 따라 해석한 것, 교재는 순서만 안내).', dur: 40000, focus: [] },
+      { at: [1250, 640], set: SET('82', 'arr', 'none'), cap: '직접 해 보세요: 그림의 <b>HCR3 · HCR</b>(누르면 그 운전실 제동 핸들 투입 · 취거), <b>MC</b>(전진 · OFF), <b>MCBCS · MCBOS · ADS</b>를 눌러요. 아래 버튼으로 교환 순서 · 교환 중 단전을 골라요. ※ 그림 2-64 차단 회로 자리는 신 운전실로 바꿨고, MCB 차단은 동작만 반영했어요.', dur: 12000, focus: [] },
+    ] },
+);
+
 TOPICS.push(
   { id: 'ck22', tab: 'ckt', ic: '103', name: '103선 가압 회로 (그림 2-22)', scene: 'ck22', ctl: ['ov_ck22', 'ov_ckspd', 'ov_ckrst'], pins: [], no3d: true,
     steps: [
