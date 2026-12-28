@@ -12,7 +12,8 @@
 
   ren('car', 'CH1', '1장 · 전동차 일반');
   ren('ckt', 'CH2', '2장 특고압 회로');
-  add('ck4', 'CH4', '4장 고압보조 장치', 'ckt');
+  add('ch3', 'CH3', '3장 견인 장치', 'ckt');
+  add('ck4', 'CH4', '4장 고압보조 장치', 'ch3');
   ren('brk', 'CH6', '6장 제동 장치');
   add('ck7', 'CH7', '7장 운전 보안장치', 'brk');
   mv(['cks44', 'cks411'], 'ck4');                       // SIV · 연장급전
@@ -20,7 +21,7 @@
 
   window.TGROUPS = [
     { id: 'sys', code: 'SYS', name: '철도 시스템', tabs: ['elec', 'track', 'sig', 'radio'] },
-    { id: 'emu', code: 'EMU', name: '전기동차 구조 및 기능', tabs: ['car', 'ckt', 'ck4', 'brk', 'ck7'] },
+    { id: 'emu', code: 'EMU', name: '전기동차 구조 및 기능', tabs: ['car', 'ckt', 'ch3', 'ck4', 'brk', 'ck7'] },
     { id: 'thy', code: 'THY', name: '운전이론', tabs: ['theory'] },
   ];
   // 어느 갈래에도 없는 탭(다른 파일이 나중에 더한 탭)은 TABS에서 바로 앞 탭의 갈래에 붙임
