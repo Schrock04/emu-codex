@@ -10,39 +10,100 @@
     while (left > 0 && guard--) { const i = rnd(plan.length); if (n[i] < plan[i][2]) { n[i]++; left--; } }
     return n;
   }
+  // ---------- 난이도: 1 쉬움 · 2 보통 · 3 어려움 ----------
+  // 문장 묶음 문제(cbt_set_*.js)는 lv가 적혀 있고, 나머지는 유형을 보고 정함
+  const LVN = ['', '쉬움', '보통', '어려움'], KILL = /^\[킬러\]/;
+  function level(q) {
+    if (q.lv) return q.lv;
+    if (/^\[(킬러|개념 비틀기|용어 바꾸기|용어 비틀기)\]/.test(q.q)) return q.lv = 3;
+    const s = q.q.replace(/<[^>]+>/g, ''), len = q.o.reduce((n, o) => n + String(o).replace(/<[^>]+>/g, '').length, 0) / q.o.length;
+    return q.lv = q.t || q.img || len > 14 || /(틀린|아닌|않는|없는|않은|먼\s*것|다른\s*것|잘못|모두|순서|설명으로|구하|얼마)/.test(s) ? 2 : 1;
+  }
   // ---------- 비슷한 문제 거르기: 숫자만 바꾼 문제 · 같은 내용을 묻는 문제가 한 시험에 같이 나오지 않게 ----------
   const TAG0 = /^\[[^\]]+\]\s*/;
   const BOIL = /다음\s*(표|중)?|에\s*대한\s*설명으로|을\s*구하는\s*식은|를\s*구하는\s*식은|의\s*역할은|의\s*정의로|으로|로|(맞는|옳은|틀린|바른|아닌|해당하지\s*않는|해당하는)\s*것은|바르게\s*나타낸\s*것은|기준은|무엇인가|얼마인가|약/g;
   const normQ = s => s.replace(TAG0, '').replace(/<[^>]+>/g, '').replace(BOIL, '').replace(/[0-9.,·:~%()\[\]“”"'?？!\s\-㉠㉡㉢]/g, '');
   const normO = s => String(s).replace(/<[^>]+>/g, '').replace(/[\s·.,]/g, '');
   const bigr = s => { const r = new Set(); for (let i = 0; i < s.length - 1; i++) r.add(s.slice(i, i + 2)); return r; };
-  const sig = q => q._g || (q._g = { b: bigr(normQ(q.q)), o: new Set(q.o.map(normO)) });
-  function similar(a, b) {
-    const A = sig(a), Bq = sig(b); let n = 0, o = 0;
-    for (const x of A.b) if (Bq.b.has(x)) n++;
-    const d = A.b.size && Bq.b.size ? 2 * n / (A.b.size + Bq.b.size) : 0;
-    for (const x of A.o) if (Bq.o.has(x)) o++;
-    return d >= 0.6 || o >= 4 || (o >= 3 && d >= 0.3) || (o >= 2 && d >= 0.45);
+  const both = (a, b) => { let n = 0; if (a.size > b.size) [a, b] = [b, a]; for (const x of a) if (b.has(x)) n++; return n; };
+  // 문제가 묻는 내용: 문장 묶음은 f(맞는 문장들), 나머지는 문제 + 정답. 보기가 문장이면 보기도 하나씩
+  const FB = /이다|한다|하는|있다|없다|되는|된다|것은|것이|경우|해당|설명|<[^>]+>|&[a-z]+;|[\s.,·:?!“”"'「」()<>~\-]/g;
+  const fact = s => bigr(String(s).replace(TAG0, '').replace(BOIL, '').replace(FB, ''));
+  function facts(q) {
+    const r = q.f ? q.f.map(fact) : [fact(q.q + ' ' + (q.t || '') + ' ' + q.o[q.a - 1])];
+    if (!q.f) q.o.forEach(o => { if (normO(o).length > 16) r.push(fact(o)); });
+    return r.filter(x => x.size >= 5);
   }
-  const KILL = /^\[킬러\]/;
+  // 흔한 글자 묶음은 가볍게, 드문 말(MFs · 48Hz …)은 무겁게 쳐서 겹침을 잼
+  const DF = new Map(), SEEN = new Set();
+  (window.CBT_BANK || []).forEach(q => { const k = q.f ? q.f.join() : q.q + q.o[q.a - 1]; if (SEEN.has(k)) return; SEEN.add(k); sig(q).f.forEach(x => x.forEach(w => DF.set(w, (DF.get(w) || 0) + 1))); });
+  const W = w => Math.log(SEEN.size * 3 / (DF.get(w) || 1)), sum = x => { let n = 0; x.forEach(w => { n += W(w); }); return n; };
+  const wt = q => sig(q).w || (sig(q).w = sig(q).f.map(sum));
+  function overlap(a, b) { // 두 문제가 같은 내용을 묻는 정도 0~1
+    const A = sig(a).f, C = sig(b).f, wa = wt(a), wb = wt(b); let m = 0;
+    A.forEach((x, i) => C.forEach((y, j) => {
+      let n = 0; const [p, r] = x.size < y.size ? [x, y] : [y, x];
+      for (const w of p) if (r.has(w)) n += W(w);
+      m = Math.max(m, n / Math.min(wa[i], wb[j]));
+    }));
+    return m;
+  }
+  function sig(q) { return q._g || (q._g = { b: bigr(normQ(q.q)), o: new Set(q.o.map(normO)), f: facts(q) }); }
+  function similar(a, b) {
+    if (a.g && a.g === b.g) return true;
+    const A = sig(a), Bq = sig(b);
+    if (!(a.g && b.g)) { // 문장 묶음끼리는 문제 줄기가 원래 비슷해서 내용(f)으로만 견줌
+      const d = A.b.size && Bq.b.size ? 2 * both(A.b, Bq.b) / (A.b.size + Bq.b.size) : 0, o = both(A.o, Bq.o);
+      if (d >= 0.6 || o >= 4 || (o >= 3 && d >= 0.3) || (o >= 2 && d >= 0.45)) return true;
+    }
+    return overlap(a, b) >= 0.4;
+  }
+  // 과목 문항 수를 난이도 비율대로 나눔 (20문항 → 5 · 10 · 5, 40문항 → 10 · 20 · 10)
+  function quota(total) {
+    const r = E.ratio || [0.25, 0.5, 0.25], e = Math.round(total * r[0]), h = Math.round(total * r[2]);
+    return [...Array(h).fill(3), ...Array(total - e - h).fill(2), ...Array(e).fill(1)];
+  }
   function draw() {
     const B = window.CBT_BANK || [], out = [];
     if (!B.length || !E.plan) return (window.CBT_QUESTIONS || []).map((q, i) => ({ ...q, i }));
-    E.plan.forEach((pl, s) => {
-      const n = counts4(pl.ch, pl.total);
-      pl.ch.forEach(([c], j) => {
-        const pool = shuf(B.filter(q => q.c === c && !KILL.test(q.q))), got = [];
-        for (const q of pool) { if (got.length >= n[j]) break; if (!out.some(p => similar(p, q)) && !got.some(p => similar(p, q))) got.push(q); }
-        for (const q of pool) { if (got.length >= n[j]) break; if (!got.includes(q)) got.push(q); } // 문제가 모자라면 그냥 채움
-        got.forEach(q => out.push({ ...q, s, i: out.length }));
-      });
+    // 장 · 난이도마다 '묶음' 목록: 같은 g는 한 묶음이라 문장이 많은 묶음만 자꾸 나오지 않음
+    const POOL = {};
+    B.forEach(q => {
+      if (KILL.test(q.q)) return;
+      const p = POOL[q.c + level(q)] = POOL[q.c + level(q)] || { set: {}, one: [] };
+      q.g ? (p.set[q.g] = p.set[q.g] || []).push(q) : p.one.push([q]);
     });
-    // 킬러 문항: 시험 전체에서 최대 1문제, 법 · 도시철도 과목에서만, 40%는 아예 안 나옴 (사용자 요청 2026-12-27)
-    if (Math.random() >= 0.4) {
-      const ks = shuf(B.filter(q => KILL.test(q.q) && /^[LU]/.test(q.c) && out.some(p => p.c === q.c)));
-      const k = ks.find(q => !out.some(p => p.c !== q.c && similar(p, q))) || ks[0];
-      if (k) { const same = out.filter(p => p.c === k.c), r = same[rnd(same.length)]; out[out.indexOf(r)] = { ...k, s: r.s, i: r.i }; }
-    }
+    const take = (c, lv, used) => {
+      const p = POOL[c + lv]; if (!p) return null;
+      let a = shuf(Object.values(p.set)), b = shuf(p.one.slice());
+      const k = lv === 2 ? 4 : 1, r = a.length * k / (a.length * k + b.length); // 보통은 새 유형(묶음)이 더 자주 나오게 4배로 침
+      while (a.length || b.length) {
+        const u = (a.length && (!b.length || Math.random() < r) ? a : b).pop(), q = u[rnd(u.length)];
+        if (!used.some(x => similar(x, q))) return q;
+      }
+      return null;
+    };
+    // 킬러: 시험 전체에서 최대 1문제, 법 · 도시철도에서만, 40%는 아예 안 나옴 (2026-12-27). 어려움 한 자리를 씀
+    const ks = Math.random() >= 0.4 ? shuf(B.filter(q => KILL.test(q.q) && /^[LU]/.test(q.c))) : [], ksub = rnd(2);
+    E.plan.forEach((pl, s) => {
+      let best = null;
+      for (let t = 0; t < 12; t++) { // 다 채우지 못하면 장 배치를 다시 뽑음
+        const n = counts4(pl.ch, pl.total), lv = quota(pl.total), got = [];
+        const slot = shuf(pl.ch.flatMap(([c], j) => Array(n[j]).fill(c)));
+        if (ks.length && s === ksub) { const k = ks.find(q => slot.includes(q.c) && !out.some(x => similar(x, q))); if (k) { got.push(k); slot.splice(slot.indexOf(k.c), 1); lv.shift(); } }
+        for (const l of lv) { // 어려움 → 보통 → 쉬움 순서로, 그 난이도가 있는 장을 찾아 넣음
+          for (let i = 0; i < slot.length; i++) { const q = take(slot[i], l, out.concat(got)); if (q) { got.push(q); slot.splice(i, 1); break; } }
+        }
+        if (!best || got.length > best.got.length) best = { got, slot };
+        if (!slot.length) break;
+      }
+      best.slot.forEach(c => { // 여기까지 오면 난이도만 양보하고, 비슷한 문제는 끝까지 피함
+        const q = take(c, 2, out.concat(best.got)) || take(c, 1, out.concat(best.got)) || take(c, 3, out.concat(best.got)) || shuf(B.filter(x => x.c === c && !KILL.test(x.q) && !best.got.includes(x)))[0];
+        best.got.push(q);
+      });
+      const ord = pl.ch.map(x => x[0]);
+      shuf(best.got).sort((a, b) => ord.indexOf(a.c) - ord.indexOf(b.c)).forEach(q => out.push({ ...q, s, i: out.length }));
+    });
     return out.map(q => { // 보기 순서 섞기 (fix: 순서 고정 문제)
       if (q.fix) return q;
       const idx = shuf(q.o.map((_, j) => j));
@@ -82,7 +143,7 @@
       return `<div class="opt" data-q="${k}" data-o="${n}"><span class="${cls}">${sel && !rv ? '' : CN[j].replace(/[①-⑤]/, String(n))}</span><span>${t}</span></div>`;
     }).join('');
     const tag = rv ? `<div class="rvtag ${a === q.a ? 'o' : 'x'}">${a === q.a ? '정답' : a ? `오답 · 정답 ${CN[q.a - 1]}` : `안 푼 문제 · 정답 ${CN[q.a - 1]}`}</div>`
-      + `<div class="expl${q.e ? '' : ' empty'}"><div class="eh"><b>풀이</b>${(q.q.match(TAGRE) || [])[1] ? `<span class="qtag">${q.q.match(TAGRE)[1]}</span>` : ''}${q.src ? `<span class="esrc">출처 : ${q.src}</span>` : ''}</div><div class="eb">${q.e || '풀이 준비 중이에요.'}</div></div>` : '';
+      + `<div class="expl${q.e ? '' : ' empty'}"><div class="eh"><b>풀이</b>${q.c ? `<span class="qtag lv${level(q)}">${LVN[level(q)]}</span>` : ''}${(q.q.match(TAGRE) || [])[1] ? `<span class="qtag">${q.q.match(TAGRE)[1]}</span>` : ''}${q.src ? `<span class="esrc">출처 : ${q.src}</span>` : ''}</div><div class="eb">${q.e || '풀이 준비 중이에요.'}</div></div>` : '';
     return `<div class="q" id="q${k}"><button class="cb ${S.chk[k] ? 'on' : ''}" data-ck="${k}" title="체크 문제"></button><span class="qn">${pad(q.no)}.</span><span class="qt">${q.q.replace(TAGRE, '')}</span>${q.t ? `<div class="qtbl">${q.t}</div>` : ''}${q.img ? `<div class="qimgw"><img class="qimg" src="${q.img}" alt="">${(q.hole || []).map(([x, y, w, h, l]) => `<span class="hole" style="left:${x}%;top:${y}%;width:${w}%;height:${h}%">${l || '?'}</span>`).join('')}</div>` : ''}<div class="opts">${opts}</div>${tag}</div>`;
   }
   function renderQ() {
