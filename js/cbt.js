@@ -56,7 +56,24 @@
       const d = A.b.size && Bq.b.size ? 2 * both(A.b, Bq.b) / (A.b.size + Bq.b.size) : 0, o = both(A.o, Bq.o);
       if (d >= 0.6 || o >= 4 || (o >= 3 && d >= 0.3) || (o >= 2 && d >= 0.45)) return true;
     }
-    return overlap(a, b) >= 0.4;
+    return overlap(a, b) >= 0.4 || leak(a, b) || leak(b, a);
+  }
+  // 한 문제의 정답이 다른 문제의 줄기 · 정답에 그대로 나오면(예: 답이 'K'인 문제 + 'K(교류 접촉기)의 역할은?') 같이 내지 않음 (2026-12-29)
+  const plain = s => String(s).replace(TAG0, '').replace(/<[^>]+>/g, ' ');
+  const STEMS = (window.CBT_BANK || []).map(q => plain(q.q) + ' ' + plain(q.t || ''));
+  const CODE = /[A-Za-z][A-Za-z0-9′'\/-]*/g, UNIT = /^(k?V|kVA|kW|A|Hz|km|h|mm|cm|m|s|t|kg|kgf|gal|RPM|rpm|mA|MW|kHz|MHz|km\/h|m\/s|kg\/㎠|kgf\/㎠)$/;
+  const DFC = new Map(); STEMS.forEach(t => new Set(t.match(CODE) || []).forEach(w => DFC.set(w, (DFC.get(w) || 0) + 1)));
+  const DFK = new Map(), dfk = w => { if (!DFK.has(w)) { let n = 0; for (const t of STEMS) if (t.includes(w)) n++; DFK.set(w, n); } return DFK.get(w); };
+  function ans(q) {
+    if (q._k) return q._k;
+    const o = plain(q.o[q.a - 1]).trim(), codes = o.replace(/\s+/g, '').length > 25 ? [] : (o.match(CODE) || []) // 긴 문장 보기는 정답이 아니라 설명이라 뺌.filter(w => !UNIT.test(w) && (DFC.get(w) || 0) <= 150);
+    const ko = o.replace(/\s+/g, ''), word = /^[가-힣]{2,10}$/.test(ko) && dfk(ko) <= 25 ? ko : null;
+    return q._k = { codes, word };
+  }
+  function leak(a, b) {
+    const k = ans(a), t = plain(b.q) + ' ' + plain(b.t || '') + ' ' + plain(b.o[b.a - 1]);
+    if (k.codes.length && k.codes.length <= 3) { const ws = new Set(t.match(CODE) || []); if (k.codes.some(w => ws.has(w))) return true; }
+    return !!(k.word && t.includes(k.word));
   }
   // 과목 문항 수를 난이도 비율대로 나눔 (20문항 → 5 · 10 · 5, 40문항 → 10 · 20 · 10)
   function quota(total) {
@@ -110,6 +127,7 @@
       return { ...q, o: idx.map(j => q.o[j]), a: idx.indexOf(q.a - 1) + 1 };
     });
   }
+  window.__CBT = { draw, leak, similar };
   const Q = draw().sort((a, b) => a.s - b.s || a.i - b.i);
   Q.forEach((q, k) => { q.no = k + 1; });
   const N = Q.length, $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
