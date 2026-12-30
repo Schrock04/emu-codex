@@ -66,7 +66,7 @@
   const DFK = new Map(), dfk = w => { if (!DFK.has(w)) { let n = 0; for (const t of STEMS) if (t.includes(w)) n++; DFK.set(w, n); } return DFK.get(w); };
   function ans(q) {
     if (q._k) return q._k;
-    const o = plain(q.o[q.a - 1]).trim(), codes = o.replace(/\s+/g, '').length > 25 ? [] : (o.match(CODE) || []) // 긴 문장 보기는 정답이 아니라 설명이라 뺌.filter(w => !UNIT.test(w) && (DFC.get(w) || 0) <= 150);
+    const o = plain(q.o[q.a - 1]).trim(), codes = o.replace(/\s+/g, '').length > 25 ? [] : (o.match(CODE) || []).filter(w => !UNIT.test(w) && (DFC.get(w) || 0) <= 150); // 긴 문장 보기는 정답이 아니라 설명이라 뺌
     const ko = o.replace(/\s+/g, ''), word = /^[가-힣]{2,10}$/.test(ko) && dfk(ko) <= 25 ? ko : null;
     return q._k = { codes, word };
   }
@@ -75,9 +75,9 @@
     if (k.codes.length && k.codes.length <= 3) { const ws = new Set(t.match(CODE) || []); if (k.codes.some(w => ws.has(w))) return true; }
     return !!(k.word && t.includes(k.word));
   }
-  // 과목 문항 수를 난이도 비율대로 나눔 (20문항 → 5 · 10 · 5, 40문항 → 10 · 20 · 10)
+  // 과목 문항 수를 난이도 비율대로 나눔 (2026-12-30 사용자: 쉬움 10 · 보통 50 · 어려움 40 → 20문항 2 · 10 · 8, 40문항 4 · 20 · 16)
   function quota(total) {
-    const r = E.ratio || [0.25, 0.5, 0.25], e = Math.round(total * r[0]), h = Math.round(total * r[2]);
+    const r = E.ratio || [0.1, 0.5, 0.4], e = Math.round(total * r[0]), h = Math.round(total * r[2]);
     return [...Array(h).fill(3), ...Array(total - e - h).fill(2), ...Array(e).fill(1)];
   }
   function draw() {
@@ -127,7 +127,7 @@
       return { ...q, o: idx.map(j => q.o[j]), a: idx.indexOf(q.a - 1) + 1 };
     });
   }
-  window.__CBT = { draw, leak, similar };
+  window.__CBT = { draw, leak, similar, level };
   const Q = draw().sort((a, b) => a.s - b.s || a.i - b.i);
   Q.forEach((q, k) => { q.no = k + 1; });
   const N = Q.length, $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
