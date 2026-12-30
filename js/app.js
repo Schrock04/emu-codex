@@ -444,7 +444,7 @@ function renderPanel() {
   const fids = topicFormulas();
   if (fids.length) h += `<div><div class="pg-h">CALC // 공식 계산기</div><div class="calcs">${fids.map(calcCard).join('')}</div></div>`;
   const tb = TABLES[t.id];
-  if (tb) h += `<div><div class="pg-h">TABLE // 교재 표</div><div class="tbls">${tb.map(x => `<table class="cy"><caption>${x.title}</caption><tr>${x.head.map(c => `<th>${c}</th>`).join('')}</tr>${x.rows.map(r => `<tr>${r.map(c => `<td>${c}</td>`).join('')}</tr>`).join('')}</table>`).join('')}</div></div>`;
+  if (tb) h += `<div><div class="pg-h">TABLE // 교재 표</div><div class="tbls">${tb.map(x => `<table class="cy${x.head.length >= 6 ? ' wide' : ''}"><caption>${x.title}</caption><tr>${x.head.map(c => `<th>${c}</th>`).join('')}</tr>${x.rows.map(r => `<tr>${r.map(c => `<td>${c}</td>`).join('')}</tr>`).join('')}</table>`).join('')}</div></div>`;
   if (!h) h = `<div class="pg-empty">무대의 부품을 클릭하면 설명과 관련 공식을 볼 수 있어요.</div>`;
   $('#panel').innerHTML = h; syncPanel();
 }
