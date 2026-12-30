@@ -40,6 +40,9 @@ function Net(gx) {
   return n;
 }
 const K = p => p[0] + ',' + p[1];
+// 연동기 위치: s.__p[key] = 0(무여자 자리) ~ 1(여자 끝). 없으면 접점 상태로
+const ease = x => x * x * (3 - 2 * x);
+const posOf = (e, s) => { const k = e.key || e.nm, P = s.__p; if (P && k in P) return ease(P[k]); if (P && k === 'L1C' && 'L1' in P) return ease(P.L1); return s[k] ? 1 : 0; };
 function closedOf(e, s) {
   switch (e.t) {
     case 'w': case 'n': case 'p': return true;
@@ -74,16 +77,24 @@ function drawNet(N, s, hl = []) {
       case 'a': case 'b': case 'k': case 'sw': {
         const c = closedOf(e, s), col = c ? (L ? YEL : INK) : '#8a939b', isB = e.t === 'b' || e.bb;
         h += wl([x - 16, y], [x - 12, y], L) + wl([x + 12, y], [x + 16, y], R) + `<circle cx="${x - 9}" cy="${y}" r="3" fill="none" stroke="${INK}" stroke-width="1.3"/><circle cx="${x + 9}" cy="${y}" r="3" fill="none" stroke="${INK}" stroke-width="1.3"/>`;
-        const by = isB ? (c ? y + 3 : y + 9) : (c ? y - 3 : y - 9);
-        h += `<path d="M${x - 13} ${by}H${x + 13}" stroke="${col}" stroke-width="2.6"/>` + T(x, y - 15, (e.lb || e.nm) + (e.t === 'b' ? '(b)' : e.t === 'a' ? '(a)' : ''), 'qs', 'middle', c ? '#e8ecef' : '#8a939b');
+        const pp = (e.t === 'a' || e.t === 'b') ? posOf(e, s) : (c ? 1 : 0), mv = pp > 0.01 && pp < 0.99;
+        const by = e.t === 'k' || e.t === 'sw' ? (isB ? (c ? y + 3 : y + 9) : (c ? y - 3 : y - 9)) : isB ? y + 3 + 6 * pp : y - 9 + 6 * pp;
+        if (e.t === 'a' || e.t === 'b') h += `<path d="M${x} ${by}V${isB ? by + 9 : by - 9}" stroke="${mv ? BLU : '#7a838b'}" stroke-width="1.4" stroke-dasharray="2 2"/>`;
+        h += `<path d="M${x - 13} ${by}H${x + 13}" stroke="${mv ? BLU : col}" stroke-width="2.6"/>` + T(x, y - 15, (e.lb || e.nm) + (e.t === 'b' ? '(b)' : e.t === 'a' ? '(a)' : ''), 'qs', 'middle', c ? '#e8ecef' : '#8a939b');
         break;
       }
       case 'ma': case 'mb': { // 기계적 보조 접점 (표 2-4 · 2-5): 이어지면 원 두 개가 상자 안, 끊기면 상자가 위로
-        const c = closedOf(e, s), oy = c ? 0 : -11;
+        const c = closedOf(e, s), pq = s.__p && (e.key || e.nm) in s.__p ? posOf(e, s) : null, oy = pq == null ? (c ? 0 : -11) : e.t === 'ma' ? -11 * (1 - pq) : -11 * pq;
         h += wl([x - 16, y], [x - 9, y], L) + wl([x + 9, y], [x + 16, y], R) + `<circle cx="${x - 7}" cy="${y}" r="2.6" fill="none" stroke="${INK}" stroke-width="1.3"/><circle cx="${x + 7}" cy="${y}" r="2.6" fill="none" stroke="${INK}" stroke-width="1.3"/><rect x="${x - 13}" y="${y - 6 + oy}" width="26" height="12" fill="none" stroke="${c ? (L ? YEL : INK) : '#8a939b'}" stroke-width="1.8"/>` + T(x, y - 19, (e.lb || e.nm) + (e.t === 'mb' ? '(b)' : '(a)'), 'qs', 'middle', c ? '#e8ecef' : '#8a939b');
         break;
       }
-      case 'c': { const on = !!s[e.key || e.nm], d = `M${x - 16} ${y} q4 -9 8 0 q4 9 8 0 q4 -9 8 0 q4 9 8 0`; h += `<path d="${d}" fill="none" stroke="${on ? YEL : INK}" stroke-width="${on ? 2.7 : 1.7}"/>` + T(x, y - 15, e.lb || e.nm, 'qm', 'middle', on ? YEL : null) + (e.note ? T(x, y + 34, e.note, 'q3', 'middle', on ? YEL : null) : ''); break; }
+      case 'c': {
+        const on = L, d = `M${x - 16} ${y} q4 -9 8 0 q4 9 8 0 q4 -9 8 0 q4 9 8 0`, pp = posOf(e, s), bl = s.__bl == null ? 1 : s.__bl, ay = y + 9 + 7 * pp;
+        h += `<path d="${d}" fill="none" stroke="${on ? YEL : INK}" stroke-opacity="${on ? bl : 1}" stroke-width="${on ? 2.9 : 1.7}"/>` + (on ? `<path d="${d}" fill="none" stroke="${YEL}" stroke-opacity="${0.35 * bl}" stroke-width="8"/>` : '');
+        h += `<rect x="${x - 17}" y="${ay}" width="34" height="5" rx="1.5" fill="${pp > 0.01 && pp < 0.99 ? BLU : pp >= 0.99 ? YEL : '#5a636b'}"/><path d="M${x} ${ay + 5}V${ay + 10}" stroke="#7a838b" stroke-width="1.4" stroke-dasharray="2 2"/>`;
+        h += T(x, y - 15, e.lb || e.nm, 'qm', 'middle', on ? YEL : null) + (e.note ? T(x, y + 36, e.note, 'q3', 'middle', on ? YEL : null) : '');
+        break;
+      }
       case 'in': case 'ld': case 'p': {
         const on = L, w = e.hw * 2;
         h += `<rect x="${x - e.hw}" y="${y - 12}" width="${w}" height="24" rx="4" fill="${on && e.t !== 'p' ? 'rgba(255,207,90,0.16)' : '#0d1114'}" stroke="${on ? YEL : INK}" stroke-width="1.5" ${e.t === 'in' ? 'stroke-dasharray="4 3"' : ''}/>` + T(x, y + 5, e.lb || e.nm, 'qs', 'middle', on ? YEL : null);
@@ -192,9 +203,13 @@ const EVT = {
   COR1: [39, on => on ? 'VCOS(차량차단스위치) → <b>COR1 여자</b> → COR1(b)가 L1R · SqHR 회로를 끊음' : 'VRS → COR1 무여자 (복귀)'],
 };
 const COILS = ['L1R', 'L1Rm', 'L1', 'L1RR', 'L1FR', 'SqHR', 'L3R', 'L3', 'L2R', 'L2', 'RSR'];
+const FIGOF = k => ({ L1Rm: 39, L3R: 45, L2R: 46 })[k] || EVT[k][0];
+// 2026-12-30 사용자: 여자되면 연동기가 천천히 내려가 a · b접점이 붙게, 그림 넘김도 천천히
+const PICK = 1.8, DROP = 1.0;     // 연동기가 내려가는 / 올라오는 시간 (초)
+const DWELL = 3.0, IDLE = 1.8, FADE = 1.0; // 그림 하나를 보여 주는 최소 시간 · 마지막 움직임 뒤 기다리는 시간 · 새 그림이 나타난 뒤 접점이 움직이기 시작하기까지
 function newPC(sc) {
   const s = { ADS: 'DC', CCOS: 'N', HCR3: true, BR: true, ELBR: false, PBPS: true, ZVR: true, BF2: false, SIVSR: false, SqR1: false, COR1: false, COR1m: false, mc: 'off', nt: 0, DIR1: true, dirs: false, tcu: true, '2': false };
-  const m = { s, t: 0, tm: {}, logs: [], fig: 39, figT: 0, q: [], hist: {}, fc: 0, ichr: 0, v: 0, inp: { mcb: false, mc: 'off', nt: 0, door: 'cl', dirs: false, vcos: false, rs: 0, trip: false }, scr: [], done: {}, tcuT: { w: 0, l3: 0, inv: 0, off: 0 } };
+  const m = { s, t: 0, tm: {}, logs: [], fig: 39, figT: 0, q: [], need: new Map(), p: {}, lastMove: 0, auto: true, hist: {}, fc: 0, ichr: 0, v: 0, inp: { mcb: false, mc: 'off', nt: 0, door: 'cl', dirs: false, vcos: false, rs: 0, trip: false }, scr: [], done: {}, tcuT: { w: 0, l3: 0, inv: 0, off: 0 } };
   return m;
 }
 const NETS = {}; Object.keys(FIG).forEach(k => { NETS[k] = null; });
@@ -205,18 +220,21 @@ function pcLog(m, key, on, quiet) {
   if (quiet) return;
   m.logs.push([m.t, ev[1](on)]);
   if (m.logs.length > 40) m.logs.shift();
-  m.q.push(ev[0]);
+  if (!COILS.includes(key) && key !== 'X' && !m.q.includes(ev[0])) m.q.push(ev[0]);
 }
 function pcStep(m, dt, quiet) {
   const s = m.s, I = m.inp; m.t += dt;
   // 스크립트 (장면 설명용 자동 조작)
-  while (m.scr.length && m.scr[0][0] <= m.t) { const [, f] = m.scr.shift(); f(m); }
+  // 스크립트 시계는 연동기가 다 멈추고 기다리는 그림이 없을 때만 감 (천천히 보여 주는 동안 다음 조작이 끼어들지 않게)
+  const settled = quiet || !m.auto || (!m.need.size && !COILS.some(k => m.p[k] > 0 && m.p[k] < 1));
+  if (settled) m.st = (m.st || 0) + dt;
+  while (m.scr.length && m.scr[0][0] <= m.st) { const [, f] = m.scr.shift(); f(m); }
   // 입력 → 조건 접점
   const mcbOn = I.mcb;
   ['MCBHR', 'ADDR1', 'MCBR1', 'MCBR2'].forEach(k => { s[k] = mcbOn; });
   s.mc = I.mc; s.nt = (I.mc === 'f' || I.mc === 'r') ? I.nt : 0; s.DIR1 = I.door === 'cl'; s.dirs = I.dirs;
   s.ZVR = m.v < 0.5; s.COR1 = s.COR1m = I.vcos;
-  if (I.rs > 0) I.rs -= dt;
+  if (I.rs > 0 && s.RSR) I.rs -= dt;   // RS는 RSR이 붙은 뒤 1.6초 동안 누르고 있음
   if (!!I.vcos !== !!m.vc0) { m.vc0 = I.vcos; pcLog(m, 'COR1', !!I.vcos, quiet); }
   // 회로 풀기 → 코일 목표
   const want = {};
@@ -230,12 +248,16 @@ function pcStep(m, dt, quiet) {
   want.L2 = l46(K([634, 60])); want.L2R = l46(K([634, 250]));
   want.RSR = I.rs > 0;
   const inp = { L1A: l40(K([512, 290])), F: l43(K([785, 120])), R: l43(K([785, 200])), P: l44(K([840, 60])), NT: l44(K([840, 250])), L3A: l45(K([422, 150])), L2A: l46(K([422, 150])), SIVST: l41(K([570, 60])) };
-  // 코일: 붙는 데 0.25초, 떨어지는 데 0.15초 (보기 쉽게)
+  // 코일: 전기가 닿으면 연동기가 PICK초 동안 내려가 끝에 닿을 때 a접점 붙고 b접점 떨어짐, 끊기면 DROP초 동안 올라옴.
+  // 자동 그림일 때는 그 코일이 있는 그림이 화면에 나온 뒤에야 움직이기 시작함
+  const prevNeed = m.need; m.need = new Map();
   COILS.forEach(k => {
-    const w = !!want[k];
-    if (w === !!s[k]) { m.tm[k] = 0; return; }
-    m.tm[k] = (m.tm[k] || 0) + dt;
-    if (m.tm[k] >= (w ? 0.25 : 0.15)) { s[k] = w; m.tm[k] = 0; pcLog(m, k === 'L1Rm' ? 'X' : k, w, quiet); }
+    const w = !!want[k], P = m.p; if (!(k in P)) P[k] = s[k] ? 1 : 0;
+    const tg = w ? 1 : 0;
+    if (P[k] === tg) { if (!!s[k] !== w) { s[k] = w; pcLog(m, k === 'L1Rm' ? 'X' : k, w, quiet); } return; }
+    if ((P[k] === 0 || P[k] === 1) && !quiet && m.auto) { const f = FIGOF(k); if (f !== m.fig) { m.need.set(f, Math.min(m.need.get(f) ?? 1e9, prevNeed.get(f) ?? m.t)); return; } if (m.figT < FADE) return; }
+    P[k] = w ? Math.min(1, P[k] + dt / PICK) : Math.max(0, P[k] - dt / DROP); if (FIGOF(k) === m.fig) m.lastMove = m.t;
+    if (P[k] === tg && !!s[k] !== w) { s[k] = w; pcLog(m, k === 'L1Rm' ? 'X' : k, w, quiet); }
   });
   s.L1C = s.L1;                          // L1(C)는 투입 코어와 함께 움직임
   // L1 사고 차단 (과전류)
@@ -261,7 +283,7 @@ function pcStep(m, dt, quiet) {
   }
   if (s.INV && !(s.iL1A && s.iL2A && s.iL3A)) setT('INV', false);
   // SIV
-  const sivW = L1main && s.iSIVST;
+  const sivW = !!(L1main && s.iSIVST);
   if (sivW !== !!s.SIV) { m.tm.SIV = (m.tm.SIV || 0) + dt; if (m.tm.SIV > (sivW ? 1.5 : 0.2)) { s.SIV = sivW; m.tm.SIV = 0; pcLog(m, 'SIV', sivW, quiet); } } else m.tm.SIV = 0;
   // 주 회로: FC 충전 (L3만 = CHR 거쳐 천천히, L2도 = 바로) · DCHRe로 천천히 방전
   const into = L1main && s.L3, tau = s.L2 ? 0.35 : 2.6, e0 = m.fc;
@@ -282,14 +304,14 @@ const SCN = {
   run: { pre: m => { m.inp.mcb = true; m.inp.mc = 'f'; m.inp.nt = 1; }, scr: [[1, m => { m.inp.nt = 4; m.logs.push([m.t, '동력핸들 <b>4단</b> → 인코더 신호 커짐 → TCU가 출력 전압 · 주파수를 올림']); }]] },
   off: { pre: m => { m.inp.mcb = true; m.inp.mc = 'f'; m.inp.nt = 2; }, scr: [[1.5, m => { m.inp.nt = 0; m.logs.push([m.t, '동력핸들 <b>OFF</b>']); }]] },
   door: { pre: m => { m.inp.mcb = true; m.inp.mc = 'f'; m.inp.door = 'op'; }, scr: [[1.5, m => { m.inp.nt = 1; m.logs.push([m.t, '출입문 1개 열린 채 동력 1단 → DIR1 떨어져 <b>11선 안 감</b>']); }], [7, m => { m.inp.dirs = true; m.logs.push([m.t, '<b>DIRS</b>(출입문 비연동스위치) 취급 → 11선 가압']); }]] },
-  trip: { pre: m => { m.inp.mcb = true; m.inp.mc = 'f'; m.inp.nt = 2; }, scr: [[2, m => { m.inp.trip = true; m.logs.push([m.t, '직류 1,600A 넘는 <b>과전류</b> 발생']); }], [9, m => { m.inp.nt = 0; m.inp.rs = 1.6; m.logs.push([m.t, '동력 OFF · <b>MCBOS → RS</b> 취급']); }], [13, m => { m.inp.mcb = true; m.logs.push([m.t, '<b>MCBCS</b> → MCB 다시 투입']); }]] },
-  vcos: { pre: m => { m.inp.mcb = true; m.inp.mc = 'f'; m.inp.nt = 2; }, scr: [[2, m => { m.inp.vcos = true; m.logs.push([m.t, '고장 차 <b>VCOS</b> 취급']); }], [9, m => { m.inp.vcos = false; m.logs.push([m.t, '<b>VRS</b>(차량차단복귀스위치) 취급']); }]] },
+  trip: { pre: m => { m.inp.mcb = true; m.inp.mc = 'f'; m.inp.nt = 2; }, scr: [[2, m => { m.inp.trip = true; m.logs.push([m.t, '직류 1,600A 넘는 <b>과전류</b> 발생']); }], [6, m => { m.inp.nt = 0; m.inp.rs = 1.6; m.logs.push([m.t, '동력 OFF · <b>MCBOS → RS</b> 취급']); }], [9, m => { m.inp.mcb = true; m.logs.push([m.t, '<b>MCBCS</b> → MCB 다시 투입']); }]] },
+  vcos: { pre: m => { m.inp.mcb = true; m.inp.mc = 'f'; m.inp.nt = 2; }, scr: [[2, m => { m.inp.vcos = true; m.logs.push([m.t, '고장 차 <b>VCOS</b> 취급']); }], [6, m => { m.inp.vcos = false; m.logs.push([m.t, '<b>VRS</b>(차량차단복귀스위치) 취급']); }]] },
 };
 function resetPC(S) {
   const me = SC.pc33, sc = V(S, 'pcsc'), m = newPC(sc), d = SCN[sc];
   d.pre(m);
   for (let i = 0; i < 600; i++) pcStep(m, 0.05, true);
-  m.t = 0; m.logs = []; m.q = []; m.hist = {}; m.done = sc === 'boot' ? {} : m.done; Object.keys(m.done).forEach(k => { m.done[k] = -1; });
+  m.t = 0; m.st = 0; m.logs = []; m.q = []; m.need = new Map(); m.lastMove = 0; m.hist = {}; m.done = sc === 'boot' ? {} : m.done; Object.keys(m.done).forEach(k => { m.done[k] = -1; });
   m.scr = d.scr.map(x => x.slice());
   m.fig = { boot: 39, dir: 43, pow: 44, run: 46, off: 46, door: 44, trip: 40, vcos: 39 }[sc]; m.figT = 0;
   me.m = m; me.reset = 0; me.sc = sc;
@@ -361,15 +383,25 @@ function rightPanel(m) {
 function renderPC(S, me, dt) {
   const m = me.m, s = m.s; s0 = s;
   // 그림 고르기: 자동이면 최근 일이 일어난 그림을 3.5초 이상씩 보여 줌
-  const pin = V(S, 'pcfig');
-  if (pin !== 'auto') m.fig = +pin;
-  else { m.figT += dt; if (m.q.length && (m.figT > 3.5 || m.q[0] === m.fig)) { const nf = m.q.shift(); if (nf !== m.fig) m.fig = nf; m.figT = 0; } }
+  const pin = V(S, 'pcfig'); m.auto = pin === 'auto';
+  if (!m.auto) { m.fig = +pin; m.figT = 9; }
+  else {
+    // 다음 그림: 움직이려고 기다리는 코일의 그림 먼저, 없으면 일이 일어난 그림. 지금 그림에서 연동기가 움직이는 중이면 기다림
+    m.figT += dt;
+    m.q = m.q.filter(f => f !== m.fig);
+    const busy = COILS.some(k => FIGOF(k) === m.fig && m.p[k] > 0 && m.p[k] < 1);
+    const nd = [...m.need].filter(([f]) => f !== m.fig).sort((a, b) => a[1] - b[1]);  // 가장 오래 기다린 코일의 그림부터
+    const nf = nd.length ? nd[0][0] : m.q[0];
+    if (nf != null && !busy && m.figT > DWELL && m.t - m.lastMove > IDLE) { m.fig = nf; m.figT = 0; m.lastMove = m.t; m.q = m.q.filter(f => f !== nf); }
+    m.wait = nf != null;
+  }
+  s.__p = m.p; s.__bl = 0.6 + 0.4 * Math.cos(performance.now() / 1000 * Math.PI * 2 / 0.9);
   const recent = Object.entries(m.hist).filter(([, t]) => m.t - t < 2.2).map(([k]) => k);
   const hl = recent.flatMap(k => ({ L1: ['L1', 'L1C', 'L1T2'], L1RR: ['L1RR', 'L1A'], L3: ['L3', 'L3c', 'L3b'], L2: ['L2', 'L2c'], tL3R: ['tL3R', 'L3R'], tL2R: ['tL2R', 'L2R'], F: ['MS4', 'F'], R: ['MS5', 'R'], P: ['PS2', 'P', 'DIRS'], L1T: ['L1T', 'L1T2', 'L1T3'], RSR: ['RSR'], COR1: ['COR1', 'COR1m'], SIV: ['SIVST', 'L1RR'], SqHR: ['SqHR'], L1R: ['L1R', 'L1Rm'] })[k] || [k]);
   NETS[44] = null; // 동력핸들 단 표시가 바뀌므로 다시 만듦
   const N = netOf(m.fig);
   $('pcTop').innerHTML = topStrip(m);
-  $('pcFig').innerHTML = `<rect x="10" y="222" width="1000" height="510" rx="8" fill="#0a0d10" stroke="#3a4148"/>` + T(30, 250, FIGT[m.fig], 'q1', 'start', '#e8ecef') + T(990, 250, pin === 'auto' ? '동작 순서대로 자동으로 바뀜' : '고정해서 보는 중', 'q3', 'end') + `<g transform="translate(30 290)">${drawNet(N, s, hl)}</g>` + `<path d="M20 652H1000" stroke="#2a3036"/>` + T(30, 672, '지금 일어나는 일', 'q3', 'start') + m.logs.slice(-3).map(([t, x], i, L) => `<foreignObject x="30" y="${676 + i * 18}" width="960" height="20"><div xmlns="http://www.w3.org/1999/xhtml" style="font:13px var(--kr);color:${i === L.length - 1 ? '#ffcf5a' : '#8a939b'};white-space:nowrap;overflow:hidden">${f1(t)}초 · ${x}</div></foreignObject>`).join('');
+  $('pcFig').innerHTML = `<rect x="10" y="222" width="1000" height="510" rx="8" fill="#0a0d10" stroke="#3a4148"/>` + T(30, 250, FIGT[m.fig], 'q1', 'start', '#e8ecef') + T(990, 250, pin === 'auto' ? (m.wait ? '다음 그림 준비 중…' : '동작 순서대로 자동으로 바뀜') : '고정해서 보는 중', 'q3', 'end') + `<g transform="translate(30 290)" opacity="${Math.min(1, 0.15 + m.figT / 0.8)}">${drawNet(N, s, hl)}</g>` + `<path d="M20 652H1000" stroke="#2a3036"/>` + T(30, 672, '지금 일어나는 일', 'q3', 'start') + m.logs.slice(-3).map(([t, x], i, L) => `<foreignObject x="30" y="${676 + i * 18}" width="960" height="20"><div xmlns="http://www.w3.org/1999/xhtml" style="font:13px var(--kr);color:${i === L.length - 1 ? '#ffcf5a' : '#8a939b'};white-space:nowrap;overflow:hidden">${f1(t)}초 · ${x}</div></foreignObject>`).join('');
   $('pcRight').innerHTML = rightPanel(m);
 }
 Object.assign(window.OVCTL, {
@@ -394,12 +426,12 @@ TOPICS.push({
   steps: [
     PC('boot', '<b>3.3.3 동력 제어</b>: 주간제어기 신호로 TCU가 제어. <b>직류 구간</b> 주 전력 = 전차선 → 팬터그래프 → MCB → 교직절환기 → <b>L1 · L2 · L3</b> → 인버터 → 유도전동기. 먼저 <b>기동</b>: MCB 투입 → L1R → L1 → SIV (그림 3-39 ~ 3-42).', 22000),
     PC('dir', '<b>전 · 후진 핸들</b> 전진(F)/후진(R): 103 → MCN → HCR3(a) → 전후진제어기 → <b>2선</b> → MS4 → <b>4선</b>(전진) 또는 MS5 → <b>5선</b>(후진) → TCU F/R = 운전 방향 (그림 3-43).', 9000),
-    PC('pow', '<b>동력핸들 1~4단</b> → PS2 · PS6 · PS7 → <b>11선</b>(동력 운전 신호 P) · 34 · 35선(인코더 신호). 0.3초 뒤 <b>L3</b> → CHR로 FC 충전 → 0.6초 뒤 <b>L2</b> → 0.1초 뒤 <b>인버터 기동</b> (그림 3-44 ~ 3-46). 화면은 10배 느리게.', 24000),
+    PC('pow', '<b>동력핸들 1~4단</b> → PS2 · PS6 · PS7 → <b>11선</b>(동력 운전 신호 P) · 34 · 35선(인코더 신호). 0.3초 뒤 <b>L3</b> → CHR로 FC 충전 → 0.6초 뒤 <b>L2</b> → 0.1초 뒤 <b>인버터 기동</b> (그림 3-44 ~ 3-46). 화면은 10배 느리게.', 30000),
     PC('run', '<b>4단</b>: TCU가 인코더 출력 · 속도 · 하중(응하중)에 맞는 인장력이 되게 인버터 출력 전압 · 전류 · 주파수를 정함. 저속 <b>정 토크</b> → 중속 <b>정 출력</b> → 고속 <b>특성 제어</b>.', 20000),
-    PC('off', '<b>동력핸들 OFF</b>: 11선 무가압 → TCU가 <b>L2 먼저</b> 끊고 CHR로 약하게 흐르는 동안 <b>L3</b>이 완전히 끊음(충격 완화) + 인버터 소자 OFF → 무동력 운전.', 9000),
-    PC('door', '<b>출입문 연동</b>: 출입문이 다 닫혀야 DIR1(a)가 붙어 11선이 감. 문 고장이면 <b>DIRS</b>(출입문 비연동스위치)로 DIR1 없이 동력 회로 구성.', 20000),
-    PC('trip', '<b>L1 사고 차단</b>: 직류 1,600A 초과 · 소자 소손 → L1(T) 트립 → L1 주 접촉부 차단, L1 전자코일은 RSR(b) · L1(T)(a)로 여자 유지 → <b>MCBOS · RS</b>로 RSR 여자 → 코일 무여자 → 기구 복귀 → MCB 재투입.', 22000),
-    PC('vcos', '<b>VCOS</b>(차량차단스위치) → <b>COR1</b> 여자 → COR1(b)가 L1R · SqHR 회로를 끊어 그 차의 견인 회로 개방. <b>VRS</b>로 복귀.', 18000),
+    PC('off', '<b>동력핸들 OFF</b>: 11선 무가압 → TCU가 <b>L2 먼저</b> 끊고 CHR로 약하게 흐르는 동안 <b>L3</b>이 완전히 끊음(충격 완화) + 인버터 소자 OFF → 무동력 운전.', 16000),
+    PC('door', '<b>출입문 연동</b>: 출입문이 다 닫혀야 DIR1(a)가 붙어 11선이 감. 문 고장이면 <b>DIRS</b>(출입문 비연동스위치)로 DIR1 없이 동력 회로 구성.', 30000),
+    PC('trip', '<b>L1 사고 차단</b>: 직류 1,600A 초과 · 소자 소손 → L1(T) 트립 → L1 주 접촉부 차단, L1 전자코일은 RSR(b) · L1(T)(a)로 여자 유지 → <b>MCBOS · RS</b>로 RSR 여자 → 코일 무여자 → 기구 복귀 → MCB 재투입.', 55000),
+    PC('vcos', '<b>VCOS</b>(차량차단스위치) → <b>COR1</b> 여자 → COR1(b)가 L1R · SqHR 회로를 끊어 그 차의 견인 회로 개방. <b>VRS</b>로 복귀.', 62000),
   ],
 });
 TABLES.pc3331 = [{ title: '표 3-6 견인 장치의 작동 (◯ 투입 · Gate 제어, × 개방 · Gate OFF, △ FC 충전 때까지 접촉 후 개방)', head: ['차', '구간', '상태', 'L1', 'L2', 'L3', 'AK', 'K', '컨버터', '인버터'], rows: [
