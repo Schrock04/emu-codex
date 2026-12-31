@@ -1593,4 +1593,6 @@ TOPICS.push(
       { at: [800, 380], set: SETH('s20', 'h20', 'rel', true, { bkh20e: 'ok' }), cap: '위 <b>제동 시스템</b> 버튼으로 그림을 바꾸고, 아래 상황 버튼으로 직접 해 보세요.', dur: 8000, focus: [] },
     ] },
 );
+// 6.3 ~ 6.4.2 토픽(scenes23.js)이 같은 엔진 · 부품을 쓰도록 내보냄 (2026-12-31)
+window.BKENG = { FIG, PARTS, C, INK, DIM, LINE, YEL, RED, GRN, V, f1, clamp, T, PART, box, dpath, zig, chk, arrowHead, MDEF, gfx, ball, LEAD, coilV, coilH, fatArrow, WALL, HOL, XF, grp, wl, chm, chmP, gapV, pack, setT, setD, setH, setTx, ease, dia, coilZ, coilZP, follow, LOCK, logEv, buildFig, rv3Svg, rv3Paint, rv3Flow, RVP, dcvSvg, dcvPaint, ebvSvg, ebvPaint, sbvSvg, sbvPaint, prvSvg, prvPaint, epvSvg, epvPaint, bc3Svg, bc3Paint, bc3Tank, emvSvg, emvPaint, emvFlow, wire, wirePaint, coil, coilPaint, gnd, brakeTick, blk, dchk, sigw, sigPaint, contact, contactPaint, SETB, CTL, sim: () => SIM };
 })();
